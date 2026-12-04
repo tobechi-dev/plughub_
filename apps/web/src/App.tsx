@@ -146,6 +146,7 @@ export default function App() {
               {providers.map((p) => (
                 <button
                   key={p.id}
+                  type="button"
                   onClick={() => setProvider(p.id)}
                   className={`rounded-full border px-4 py-1.5 text-sm font-medium transition-all duration-200 ${
                     provider === p.id
@@ -182,9 +183,9 @@ export default function App() {
                   </span>
                 </div>
                 <div className="overflow-x-auto py-5 font-mono text-[13.5px] leading-7 min-h-[196px]">
-                  {indexLines(provider).map((l, i) => (
+                  {indexLines(provider).map((l) => (
                     <div
-                      key={`${provider}-${i}`}
+                      key={`${provider}-${l.s}-${l.t}`}
                       className={`whitespace-pre px-5 animate-in fade-in slide-in-from-left-2 duration-300 ${
                         l.s === 'add'
                           ? 'bg-add border-l-2 border-green-500'
@@ -210,6 +211,7 @@ export default function App() {
                 {command}
               </code>
               <button
+                type="button"
                 onClick={copyCommand}
                 className="shrink-0 rounded-md p-2 bg-white/10 text-paper transition-colors hover:bg-cobalt hover:text-white"
                 aria-label="Copy command"
