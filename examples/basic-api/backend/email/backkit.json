@@ -1,0 +1,7 @@
+{
+  "capability": "email",
+  "capabilityVersion": "0.1.0",
+  "provider": "resend",
+  "providerVersion": "0.1.0",
+  "installedAt": "2026-10-24T21:18:49.664Z"
+}

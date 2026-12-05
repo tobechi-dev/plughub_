@@ -1,0 +1,55 @@
+{
+  "name": "backkit",
+  "version": "0.1.0",
+  "description": "Add pluggable backend services to your app.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tobechi-dev/plughub_.git"
+  },
+  "homepage": "https://github.com/tobechi-dev/plughub_#readme",
+  "bugs": {
+    "url": "https://github.com/tobechi-dev/plughub_/issues"
+  },
+  "license": "Apache-2.0",
+  "author": "Tobechukwu Ejiofor",
+  "type": "module",
+  "bin": {
+    "backkit": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "backend",
+    "cli",
+    "scaffolding",
+    "email",
+    "storage",
+    "s3",
+    "resend",
+    "openapi"
+  ],
+  "scripts": {
+    "build": "tsc && node scripts/copy-registry.js",
+    "prepack": "pnpm build",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0",
+    "@plughub_/core": "workspace:*",
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}
