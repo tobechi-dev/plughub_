@@ -35,22 +35,22 @@ $defs:
     required: [from, to, subject]
     properties:
       from:
-        $ref: '#/$defs/EmailAddress'
+        $ref: "#/$defs/EmailAddress"
       to:
         type: array
         items:
-          $ref: '#/$defs/EmailAddress'
+          $ref: "#/$defs/EmailAddress"
         minItems: 1
       cc:
         type: array
         items:
-          $ref: '#/$defs/EmailAddress'
+          $ref: "#/$defs/EmailAddress"
       bcc:
         type: array
         items:
-          $ref: '#/$defs/EmailAddress'
+          $ref: "#/$defs/EmailAddress"
       replyTo:
-        $ref: '#/$defs/EmailAddress'
+        $ref: "#/$defs/EmailAddress"
       subject:
         type: string
         minLength: 1
@@ -65,7 +65,7 @@ $defs:
       attachments:
         type: array
         items:
-          $ref: '#/$defs/Attachment'
+          $ref: "#/$defs/Attachment"
       tags:
         type: array
         items:
@@ -79,14 +79,14 @@ $defs:
       id:
         type: string
       status:
-        $ref: '#/$defs/EmailStatus'
+        $ref: "#/$defs/EmailStatus"
       createdAt:
         type: string
         format: date-time
 
   EmailRecord:
     allOf:
-      - $ref: '#/$defs/SendEmailResult'
+      - $ref: "#/$defs/SendEmailResult"
       - type: object
         properties:
           updatedAt:
@@ -112,7 +112,7 @@ $defs:
           - email.bounced
           - email.complained
       data:
-        $ref: '#/$defs/EmailRecord'
+        $ref: "#/$defs/EmailRecord"
       occurredAt:
         type: string
         format: date-time
