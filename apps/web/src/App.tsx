@@ -73,7 +73,7 @@ const registry = [
 export default function App() {
   const [provider, setProvider] = useState<Provider>('resend')
   const [copied, setCopied] = useState(false)
-  const command = `npx backkit add email --provider ${provider}`
+  const command = `npx @plughub_/backkit add email --provider ${provider}`
 
   const copyCommand = async () => {
     try {
