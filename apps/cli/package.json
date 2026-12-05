@@ -1,5 +1,5 @@
 {
-  "name": "backkit",
+  "name": "@plughub_/backkit",
   "version": "0.1.0",
   "description": "Add pluggable backend services to your app.",
   "repository": {

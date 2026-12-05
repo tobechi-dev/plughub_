@@ -1,4 +1,4 @@
-# backkit
+# @plughub_/backkit
 
 ## 0.0.1
 
