@@ -81,12 +81,16 @@ describe('scaffoldProvider', () => {
     expect(root).not.toContain('node_modules')
   })
 
-  it('copies .env.example but not .env', async () => {
+  it('copies .env.example and creates .env without provider secrets', async () => {
     await writeFile(join(providerDir, '.env'), 'SECRET=xxx\n')
     await scaffoldProvider({ providerDir, targetDir, capability, provider })
     const root = await readdir(targetDir)
     expect(root).toContain('.env.example')
-    expect(root).not.toContain('.env')
+    expect(root).toContain('.env')
+
+    const env = await readFile(join(targetDir, '.env'), 'utf8')
+    expect(env).toBe('SMTP_HOST=localhost\n')
+    expect(env).not.toContain('SECRET')
   })
 
   it('writes backkit.json with install metadata', async () => {
