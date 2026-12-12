@@ -6,7 +6,7 @@ import type { Command } from 'commander'
 import { installDependencies } from '../lib/install.js'
 import { detectPackageManager } from '../lib/pm.js'
 import { findRegistryRoot, loadCapabilities } from '../lib/registry.js'
-import { scaffoldProvider } from '../lib/scaffold.js'
+import { ScaffoldError, scaffoldProvider } from '../lib/scaffold.js'
 
 export function registerInitCommand(program: Command): void {
   program
@@ -45,7 +45,7 @@ async function runInit(): Promise<void> {
   }
 
   const installed: Record<string, string> = {}
-  const allDependencies: string[] = []
+  const scaffolded: { targetDir: string; dependencies: string[] }[] = []
 
   // 2. For each capability, ask for the provider
   for (const capId of selectedCapabilities as string[]) {
@@ -81,15 +81,23 @@ async function runInit(): Promise<void> {
     const providerDir = join(registryRoot, capability.manifest.id, 'providers', provider.id)
 
     // Scaffold it
-    const result = await scaffoldProvider({
-      providerDir,
-      targetDir,
-      capability: capability.manifest,
-      provider,
-    })
+    try {
+      const result = await scaffoldProvider({
+        providerDir,
+        targetDir,
+        capability: capability.manifest,
+        provider,
+      })
+      scaffolded.push({ targetDir: result.targetDir, dependencies: result.dependencies })
+    } catch (error) {
+      if (error instanceof ScaffoldError) {
+        p.cancel(error.message)
+        process.exit(1)
+      }
+      throw error
+    }
 
     installed[capability.manifest.id] = provider.id
-    allDependencies.push(...result.dependencies)
   }
 
   // 3. Write backkit.json to track what was installed
@@ -105,7 +113,8 @@ async function runInit(): Promise<void> {
   )
 
   // 4. Ask to install dependencies
-  if (allDependencies.length > 0) {
+  const targetsWithDeps = scaffolded.filter((s) => s.dependencies.length > 0)
+  if (targetsWithDeps.length > 0) {
     const pm = await detectPackageManager(process.cwd())
 
     const shouldInstall = await p.confirm({
@@ -118,20 +127,24 @@ async function runInit(): Promise<void> {
       process.exit(0)
     }
 
-    // Deduplicate dependencies (e.g., if both email and storage need zod)
-    const uniqueDependencies = [...new Set(allDependencies)]
-
     if (shouldInstall) {
-      p.log.step(`Installing dependencies via ${pm}...`)
-      try {
-        await installDependencies(pm, process.cwd(), uniqueDependencies)
-        p.log.success('Dependencies installed.')
-      } catch (error) {
-        p.log.error(`Failed to install dependencies: ${String(error)}`)
+      let installFailed = false
+      for (const target of targetsWithDeps) {
+        p.log.step(`Installing dependencies in ${target.targetDir}...`)
+        try {
+          await installDependencies(pm, target.targetDir, target.dependencies)
+        } catch (error) {
+          p.log.error(`Failed to install dependencies: ${String(error)}`)
+          installFailed = true
+        }
+      }
+      if (installFailed) {
+        p.outro('Backend scaffolded, but some dependencies failed to install.')
+        return
       }
     } else {
       p.log.info(
-        `Skipped installation. Run this manually when ready:\n\n  ${pm} add ${uniqueDependencies.join(' ')}\n`,
+        'Skipped installation. Install dependencies manually in each generated backend/* directory.',
       )
     }
   }
