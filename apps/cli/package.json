@@ -1,6 +1,6 @@
 {
-  "name": "@plughub_/cli",
-  "version": "0.1.2",
+  "name": "@plughub_/backkit",
+  "version": "0.1.0",
   "description": "Add pluggable backend services to your app.",
   "repository": {
     "type": "git",
@@ -42,14 +42,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@clack/prompts": "^1.8.1",
-    "@plughub_/core": "^0.1.1",
-    "commander": "^15.0.0"
+    "@clack/prompts": "^1.9.0",
+    "@plughub_/core": "workspace:*",
+    "commander": "^15.1.0"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
+    "@types/node": "^26.6.11",
     "tsx": "^4.19.2",
-    "typescript": "^5.6.3",
-    "vitest": "^2.1.8"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

@@ -12,7 +12,11 @@ const { mockSend, mockGetSignedUrl } = vi.hoisted(() => {
 // 2. Mock the AWS SDK
 vi.mock('@aws-sdk/client-s3', () => {
   return {
-    S3Client: vi.fn(() => ({ send: mockSend })),
+    S3Client: vi.fn(
+      class {
+        send = mockSend
+      },
+    ),
     PutObjectCommand: vi.fn(),
     DeleteObjectCommand: vi.fn(),
     GetObjectCommand: vi.fn(),

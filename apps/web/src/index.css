@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
 @import "tailwindcss";
 
 @theme {
@@ -13,17 +13,22 @@
   --color-del-border: #f4c7bd;
   --color-code: #f4f4f2;
 
-  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
-  --font-sans: 'Instrument Sans', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-sans: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 @layer base {
-  html { scroll-behavior: smooth; }
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     @apply bg-paper text-ink font-sans antialiased overflow-x-hidden;
   }
-  ::selection { background: var(--color-cobalt); color: white; }
+  ::selection {
+    background: var(--color-cobalt);
+    color: white;
+  }
   :focus-visible {
     outline: 2px solid var(--color-cobalt);
     outline-offset: 3px;
@@ -33,7 +38,7 @@
 /* Editorial Grid Background */
 .bg-editorial-grid {
   background-size: 40px 40px;
-  background-image: 
+  background-image:
     linear-gradient(to right, var(--color-rule) 1px, transparent 1px),
     linear-gradient(to bottom, var(--color-rule) 1px, transparent 1px);
   mask-image: linear-gradient(to bottom, black 20%, transparent 80%);
@@ -42,6 +47,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  * { transition: none; }
+  html {
+    scroll-behavior: auto;
+  }
+  * {
+    transition: none;
+  }
 }

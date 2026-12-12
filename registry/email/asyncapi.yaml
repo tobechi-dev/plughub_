@@ -23,7 +23,7 @@ channels:
       message:
         name: EmailSent
         payload:
-          $ref: './schemas.yaml#/$defs/EmailEvent'
+          $ref: "./schemas.yaml#/$defs/EmailEvent"
 
   email.delivered:
     description: Emitted when the receiving server accepts the email.
@@ -32,7 +32,7 @@ channels:
       message:
         name: EmailDelivered
         payload:
-          $ref: './schemas.yaml#/$defs/EmailEvent'
+          $ref: "./schemas.yaml#/$defs/EmailEvent"
 
   email.bounced:
     description: Emitted when the receiving server rejects the email.
@@ -41,7 +41,7 @@ channels:
       message:
         name: EmailBounced
         payload:
-          $ref: './schemas.yaml#/$defs/EmailEvent'
+          $ref: "./schemas.yaml#/$defs/EmailEvent"
 
   email.complained:
     description: Emitted when a recipient marks the email as spam.
@@ -50,4 +50,4 @@ channels:
       message:
         name: EmailComplained
         payload:
-          $ref: './schemas.yaml#/$defs/EmailEvent'
+          $ref: "./schemas.yaml#/$defs/EmailEvent"

@@ -33,32 +33,32 @@ paths:
         content:
           application/json:
             schema:
-              $ref: './schemas.yaml#/$defs/SendEmailInput'
+              $ref: "./schemas.yaml#/$defs/SendEmailInput"
       responses:
-        '202':
+        "202":
           description: Email accepted for delivery
           content:
             application/json:
               schema:
-                $ref: './schemas.yaml#/$defs/SendEmailResult'
-        '400':
+                $ref: "./schemas.yaml#/$defs/SendEmailResult"
+        "400":
           description: Invalid request
           content:
             application/json:
               schema:
-                $ref: './schemas.yaml#/$defs/Error'
-        '422':
+                $ref: "./schemas.yaml#/$defs/Error"
+        "422":
           description: Unprocessable email
           content:
             application/json:
               schema:
-                $ref: './schemas.yaml#/$defs/Error'
-        '500':
+                $ref: "./schemas.yaml#/$defs/Error"
+        "500":
           description: Provider error
           content:
             application/json:
               schema:
-                $ref: './schemas.yaml#/$defs/Error'
+                $ref: "./schemas.yaml#/$defs/Error"
 
   /emails/{id}:
     get:
@@ -72,21 +72,21 @@ paths:
           schema:
             type: string
       responses:
-        '200':
+        "200":
           description: The email's current state
           content:
             application/json:
               schema:
-                $ref: './schemas.yaml#/$defs/EmailRecord'
-        '404':
+                $ref: "./schemas.yaml#/$defs/EmailRecord"
+        "404":
           description: Unknown email
           content:
             application/json:
               schema:
-                $ref: './schemas.yaml#/$defs/Error'
-        '500':
+                $ref: "./schemas.yaml#/$defs/Error"
+        "500":
           description: Provider error
           content:
             application/json:
               schema:
-                $ref: './schemas.yaml#/$defs/Error'
+                $ref: "./schemas.yaml#/$defs/Error"

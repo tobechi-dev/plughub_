@@ -17,11 +17,11 @@
     "release": "turbo run build && changeset publish"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.15",
-    "@changesets/changelog-github": "^1.0.1",
-    "@changesets/cli": "^3.0.3",
-    "@types/node": "^22",
-    "turbo": "^2.3.0",
-    "typescript": "^5.6.3"
+    "@biomejs/biome": "^2.6.10",
+    "@changesets/changelog-github": "^2.0.1",
+    "@changesets/cli": "^3.1.0",
+    "@types/node": "^26",
+    "turbo": "^2.11.14",
+    "typescript": "^7.0.2"
   }
 }
