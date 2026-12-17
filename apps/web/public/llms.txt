@@ -1,0 +1,83 @@
+# Plughub
+
+> Plughub is an open-source registry of backend capabilities for Node applications. Every provider is available two ways: the `backkit` CLI scaffolds editable TypeScript source into `./backend/<capability>/`, or you install the same provider as an npm package (`@plughub_/provider-<capability>-<provider>`) and import it in-process. Both delivery modes share the same provider code and contracts. The registry currently ships email (Resend, SMTP) and storage (S3-compatible). Both capabilities and the published provider packages are `experimental`.
+
+Canonical site: https://plughub-navy.vercel.app
+Repository: https://github.com/tobechi-dev/plughub_
+Scaffold CLI: https://www.npmjs.com/package/@plughub_/backkit
+Provider packages:
+- https://www.npmjs.com/package/@plughub_/provider-email-resend
+- https://www.npmjs.com/package/@plughub_/provider-email-smtp
+- https://www.npmjs.com/package/@plughub_/provider-storage-s3
+License: Apache-2.0
+
+## Start here
+
+- [Introduction](https://plughub-navy.vercel.app/docs/introduction): what Plughub is, the two delivery modes, and how capabilities, contracts, providers, and adapters fit together.
+- [Quickstart](https://plughub-navy.vercel.app/docs/quickstart): scaffold source or install a provider package, configure Resend or SMTP, send a first email, and add storage.
+- [Core concepts](https://plughub-navy.vercel.app/docs/concepts): the four nouns, how the delivery modes compare, and what swapping a provider changes in each.
+- [CLI reference](https://plughub-navy.vercel.app/docs/cli): `backkit init`, `add`, `list`, flags, JSON output, registry discovery, exit behavior, and generated files for the scaffold path.
+- [Registry](https://plughub-navy.vercel.app/docs/registry): capabilities, providers, npm packages, manifest formats, both distribution channels, and the provider quality bar.
+- [Troubleshooting](https://plughub-navy.vercel.app/docs/troubleshooting): known errors, fixes, and workarounds for scaffolded source and npm packages.
+- [Community](https://plughub-navy.vercel.app/docs/community): where to ask, how issues are triaged, and how to contribute.
+
+Raw Markdown is available at https://raw.githubusercontent.com/tobechi-dev/plughub_/main/docs/<file>.md for the files `README.md`, `quickstart.md`, `concepts.md`, `cli.md`, `registry.md`, `troubleshooting.md`, and `community.md`.
+
+## Delivery modes
+
+- **Scaffold (code generation):** `npx @plughub_/backkit add <capability> --provider <provider>` copies editable TypeScript source, `package.json`, configuration files, and a per-directory `backkit.json` record into `./backend/<capability>/`. Email can run as an HTTP service or be imported in-process; storage is in-process only. A scaffold is a snapshot with no upgrade command: remove the directory and scaffold again.
+- **Library (npm package):** `npm install @plughub_/provider-<capability>-<provider>` adds the provider as a normal dependency and creates no `backend/` directory. Import `createEmailService` or `createStorageService` and `loadConfig` in-process. Updates follow `package.json` and your lockfile.
+
+`loadConfig()` reads `process.env` and does not load a `.env` file automatically. In library mode, load environment variables with your runtime or framework (for example `node --env-file=.env app.js`) or pass a config object directly to the service factory. Scaffold scripts for email pass `--env-file=.env`; S3 ships no `.env.example`, so create `backend/storage/.env` yourself when scaffolding.
+
+## Install
+
+```bash
+# Scaffold (code generation)
+npx @plughub_/backkit init
+npx @plughub_/backkit add email --provider resend
+npx @plughub_/backkit add email --provider smtp
+npx @plughub_/backkit add storage
+npx @plughub_/backkit list
+
+# Library (npm package)
+npm install @plughub_/provider-email-resend
+npm install @plughub_/provider-email-smtp
+npm install @plughub_/provider-storage-s3
+```
+
+`init` is interactive and has no flags. `add` supports `--provider <id>`, `--force`, `--no-install`, and `--json`. `list` supports `--json`.
+
+## Library usage
+
+```ts
+import { createEmailService, loadConfig } from '@plughub_/provider-email-resend'
+
+const email = createEmailService(loadConfig())
+const result = await email.sendEmail({
+  from: { address: 'you@example.com' },
+  to: [{ address: 'dev@example.com' }],
+  subject: 'Hello from Plughub',
+  text: 'Sent in-process through the library package.',
+})
+```
+
+Storage uses the same pattern: `import { createStorageService, loadConfig } from '@plughub_/provider-storage-s3'`, then call `uploadFile`, `getDownloadUrl`, or `deleteFile`.
+
+## Registry facts
+
+- `email@0.1.0` — experimental — providers: `resend`, `smtp`; npm packages: `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`. Scaffolded email exposes an HTTP service (`POST /emails`, `GET /emails/:id`, `GET /health`, default port 8787) and in-process `createEmailService`; npm packages expose `createEmailService` in-process.
+- `storage@0.1.0` — experimental — provider: `s3`; npm package: `@plughub_/provider-storage-s3`. In-process `createStorageService` only in both modes; no HTTP server yet.
+- Email's two providers run the same shared contract test suite. Storage ships adapter tests for the S3 client. Manifests are validated by `@plughub_/core`.
+- Email providers copy `.env.example` to `.env` during scaffolding. S3 ships no `.env.example`; set `S3_*` variables yourself. The email scaffold includes a Mailpit `docker-compose.yml`; the npm packages do not.
+- Email's AsyncAPI document describes intended delivery events; current providers do not emit them yet. Contracts stay in `registry/` and are not copied into scaffolds or included in provider npm packages.
+- Published provider package versions can differ from capability and provider manifest versions; check `npm view <package> version`.
+- Scaffold mode has no upgrade command; library packages update through the package manager like any other dependency. Both are experimental.
+
+## Source layout
+
+- `apps/cli` — the `backkit` CLI.
+- `apps/web` — the landing page, documentation reader, and generated registry browser.
+- `packages/core` — manifest schemas and parsing.
+- `registry/<capability>` — capability manifests, contracts, and provider implementations that also publish as npm packages.
+- `docs/` — the Markdown source rendered by this site.

@@ -1,56 +1,381 @@
-@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #f9f9f8; /* Slightly lighter for better contrast */
-  --color-ink: #111215;
-  --color-muted: #62666d;
-  --color-rule: #e2e4df;
-  --color-cobalt: #2046ff;
-  --color-add: #e5f5eb;
-  --color-add-border: #bce3cd;
-  --color-del: #fcede9;
-  --color-del-border: #f4c7bd;
-  --color-code: #f4f4f2;
+  --color-paper: #f4f2ea;
+  --color-paper-2: #fbfaf5;
+  --color-ink: #10130f;
+  --color-ink-2: #191d17;
+  --color-muted: #5d6257;
+  --color-rule: #d9d7cb;
+  --color-rule-strong: #b6b4a6;
+  --color-accent: #d9ff43;
+  --color-accent-soft: #eeffc0;
+  --color-code: #10130f;
 
-  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
-  --font-sans: "Instrument Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
   }
+
   body {
-    @apply bg-paper text-ink font-sans antialiased overflow-x-hidden;
+    @apply bg-paper text-ink font-sans antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
   }
+
   ::selection {
-    background: var(--color-cobalt);
-    color: white;
+    background: var(--color-accent);
+    color: var(--color-ink);
   }
+
   :focus-visible {
-    outline: 2px solid var(--color-cobalt);
+    outline: 2px solid var(--color-ink);
     outline-offset: 3px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  [id] {
+    scroll-margin-top: 6rem;
   }
 }
 
-/* Editorial Grid Background */
-.bg-editorial-grid {
-  background-size: 40px 40px;
+.page-shell {
+  @apply mx-auto w-full max-w-[78rem] px-5 md:px-8;
+}
+
+.eyebrow {
+  @apply flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted;
+}
+
+.inline-code {
+  @apply rounded-[3px] border border-rule bg-ink/[0.045] px-1 py-px font-mono text-[0.88em] text-ink;
+  overflow-wrap: anywhere;
+}
+
+/* ——— Hero grid ——————————————————————————————————————— */
+
+.hero-canvas {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero-canvas::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
   background-image:
-    linear-gradient(to right, var(--color-rule) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--color-rule) 1px, transparent 1px);
-  mask-image: linear-gradient(to bottom, black 20%, transparent 80%);
-  -webkit-mask-image: linear-gradient(to bottom, black 20%, transparent 80%);
-  opacity: 0.4;
+    linear-gradient(to right, rgba(16, 19, 15, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(16, 19, 15, 0.055) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 90% 80% at 30% 0%, black 10%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 30% 0%, black 10%, transparent 72%);
+}
+
+.hero-canvas > * {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-canvas-dark {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 100% at 20% 0%, black 0%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 100% at 20% 0%, black 0%, transparent 75%);
+}
+
+/* An inline highlight that wraps with the headline. Unlike an absolutely
+   positioned bar inside an `inline-block`, this keeps every fragment painted
+   on narrow screens, where the phrase breaks across lines. */
+.hero-mark {
+  background-image: linear-gradient(transparent 62%, var(--color-accent) 62%);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* ——— Documentation prose ————————————————————————————— */
+
+.prose-doc {
+  @apply text-ink;
+  font-size: 15px;
+  line-height: 1.78;
+}
+
+.prose-doc > * + * {
+  margin-top: 1.15em;
+}
+
+.prose-doc h1 {
+  margin-top: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 2.6rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+}
+
+.prose-doc h2 {
+  margin-top: 2.9rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-rule);
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.prose-doc h3 {
+  margin-top: 2rem;
+  font-family: var(--font-display);
+  font-size: 1.22rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.prose-doc h4 {
+  margin-top: 1.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.prose-doc .doc-heading {
+  position: relative;
+}
+
+.prose-doc .doc-anchor {
+  margin-left: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.75em;
+  font-weight: 400;
+  color: var(--color-rule-strong);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.prose-doc .doc-heading:hover .doc-anchor,
+.prose-doc .doc-anchor:focus-visible {
+  opacity: 1;
+}
+
+.prose-doc p {
+  @apply text-ink/85;
+}
+
+.prose-doc strong {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.prose-doc a.doc-link {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 120ms ease;
+}
+
+.prose-doc a.doc-link:hover {
+  text-decoration-color: var(--color-ink);
+}
+
+.prose-doc ul,
+.prose-doc ol {
+  padding-left: 1.25rem;
+}
+
+.prose-doc ul {
+  list-style: disc;
+}
+
+.prose-doc ol {
+  list-style: decimal;
+}
+
+.prose-doc li {
+  padding-left: 0.15rem;
+}
+
+.prose-doc li + li {
+  margin-top: 0.45rem;
+}
+
+.prose-doc li::marker {
+  color: var(--color-rule-strong);
+}
+
+.prose-doc .doc-inline-code {
+  border: 1px solid var(--color-rule);
+  border-radius: 3px;
+  background: rgba(16, 19, 15, 0.045);
+  padding: 0.05em 0.3em;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.prose-doc blockquote {
+  margin-top: 1.4rem;
+  border-left: 2px solid var(--color-ink);
+  background: var(--color-paper-2);
+  padding: 0.85rem 1rem;
+  color: var(--color-muted);
+}
+
+.prose-doc blockquote p {
+  margin: 0;
+}
+
+.prose-doc hr {
+  margin: 2.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--color-rule);
+}
+
+.doc-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+}
+
+.doc-table {
+  width: 100%;
+  min-width: 30rem;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.doc-table th {
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--color-paper-2);
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.doc-table td {
+  border-bottom: 1px solid var(--color-rule);
+  padding: 0.65rem 0.75rem;
+  vertical-align: top;
+  color: rgba(16, 19, 15, 0.78);
+}
+
+.doc-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.doc-table code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.doc-code {
+  margin-top: 1.4rem;
+  overflow: hidden;
+  border: 1px solid rgba(16, 19, 15, 0.85);
+  border-radius: 10px;
+  background: var(--color-code);
+}
+
+.doc-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 0.45rem 0.8rem 0.45rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.38);
+}
+
+.doc-code pre {
+  overflow-x: auto;
+  padding: 0.95rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #e8eadf;
+  tab-size: 2;
+}
+
+.doc-code code {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* ——— Motion ————————————————————————————————————————— */
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rise-in {
+    animation: rise-in 560ms cubic-bezier(0.22, 0.68, 0.2, 1) both;
+  }
+
+  .rise-in-late {
+    animation: rise-in 640ms cubic-bezier(0.22, 0.68, 0.2, 1) 120ms both;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  * {
-    transition: none;
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
 }

@@ -20,7 +20,7 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Run `backkit add ...`
+        1. Run `npx @plughub_/backkit add ...` or import `@plughub_/provider-...`
         2. ...
     validations:
       required: true
@@ -28,7 +28,7 @@ body:
     id: version
     attributes:
       label: Version
-      placeholder: "0.1.0"
+      placeholder: "CLI 0.1.1 or provider package version"
     validations:
       required: true
   - type: input
