@@ -2,15 +2,79 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <title>Plughub - The Backend Registry</title>
+    <meta name="theme-color" content="#10130f" />
+    <meta name="color-scheme" content="light" />
+
+    <title>Plughub — scaffold or import backend capabilities</title>
+    <meta
+      name="description"
+      content="An open-source registry of backend capabilities for Node. Scaffold TypeScript source into your repo with the backkit CLI, or install the same providers as npm packages and import them in-process."
+    />
+    <link rel="canonical" href="https://plughub-navy.vercel.app/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Plughub" />
+    <meta property="og:title" content="Plughub — scaffold or import backend capabilities" />
+    <meta
+      property="og:description"
+      content="An open-source registry of backend capabilities for Node. Scaffold TypeScript source with backkit, or install the same providers as npm packages and import them in-process."
+    />
+    <meta property="og:url" content="https://plughub-navy.vercel.app/" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Plughub — scaffold or import backend capabilities" />
+    <meta
+      name="twitter:description"
+      content="An open-source registry of backend capabilities for Node. Scaffold TypeScript source with backkit, or install the same providers as npm packages and import them in-process."
+    />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://raw.githubusercontent.com" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Plughub",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Node.js",
+        "description": "An open-source registry of backend capabilities for Node applications. Providers ship as editable TypeScript source scaffolded by the backkit CLI and as npm packages for in-process import.",
+        "url": "https://plughub-navy.vercel.app/",
+        "codeRepository": "https://github.com/tobechi-dev/plughub_",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <div style="max-width: 44rem; margin: 4rem auto; padding: 0 1.5rem; font-family: system-ui, sans-serif; line-height: 1.6;">
+        <h1 style="font-size: 2rem; letter-spacing: -0.03em;">Plughub</h1>
+        <p>
+          Plughub is an open-source registry of backend capabilities for Node. Providers ship two
+          ways: scaffold editable TypeScript source into your repository with the backkit CLI, or
+          install the same provider as an npm package and import it in-process.
+        </p>
+        <p>
+          This site needs JavaScript for navigation. You can read the documentation directly on
+          <a href="https://github.com/tobechi-dev/plughub_/tree/main/docs">GitHub</a> or start from
+          either delivery mode:
+        </p>
+        <pre style="background: #10130f; color: #e8eadf; padding: 1rem; border-radius: 8px; overflow-x: auto;"># Scaffold (code generation)
+npx @plughub_/backkit init
+
+# Library (npm package)
+npm install @plughub_/provider-email-resend</pre>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -24,8 +24,8 @@ You should receive a response within 48 hours. We will work with you to understa
 
 ## Security Model
 
-Because Plughub generates backend code that runs in user environments, we take security seriously:
+Because Plughub distributes backend provider code — both as scaffolded source and as npm packages — that runs in user environments, we take security seriously:
 
-- **Secrets:** Generated `.env` files and credentials are ignored by git via `.gitignore`. We expect users to manage their own secrets in production (e.g., using AWS Secrets Manager, Doppler, or Vercel environment variables).
+- **Secrets:** Scaffold-generated `.env` files and credentials are ignored by git via `.gitignore`. We expect users to manage their own secrets in production (e.g., using AWS Secrets Manager, Doppler, or Vercel environment variables).
 - **Dependencies:** We use Dependabot to automatically monitor and patch vulnerabilities in our dependencies.
-- **Isolation:** Providers are designed to run in-process or as isolated microservices. We do not require elevated privileges to run the generated code.
+- **Isolation:** Providers are designed to run in-process or as isolated services. We do not require elevated privileges to run scaffolded or package code.

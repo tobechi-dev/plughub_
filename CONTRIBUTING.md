@@ -1,6 +1,6 @@
 # Contributing to Plughub
 
-Thanks for your interest in contributing to Plughub! We're building the standard for pluggable backend services, and we're glad you're here.
+Thanks for your interest in contributing to Plughub! We're building an open registry of pluggable backend capabilities for Node, delivered both as scaffolded TypeScript source and as npm provider packages. We're glad you're here.
 
 ## Getting Started
 
@@ -34,10 +34,12 @@ We use a **pnpm monorepo** powered by **Turborepo**.
 
 ## Repository Structure
 
-- `apps/cli` — The backkit CLI tool.
-- `packages/core` — Shared Zod schemas, manifest parsing, and validation.
-- `registry/*` — The actual capabilities and providers (e.g., `registry/email`).
-- `examples/basic-api` — An integration test disguised as an example Express app.
+- `apps/cli` — the `backkit` CLI that scaffolds provider source into a project.
+- `apps/web` — the landing page, documentation reader, and generated registry browser.
+- `packages/core` — shared Zod schemas, manifest parsing, and validation.
+- `registry/*` — capabilities, contracts, and provider implementations. Each provider directory is also published as `@plughub_/provider-<capability>-<provider>` on npm.
+- `docs/` — documentation source rendered by the website and readable on GitHub.
+- `examples/basic-api` — an integration test disguised as an example Express app.
 
 ## How to Contribute
 
@@ -46,24 +48,30 @@ We use a **pnpm monorepo** powered by **Turborepo**.
 If you want to add a new provider (e.g., SendGrid for Email, or GCS for Storage):
 
 1. Copy an existing provider directory (e.g., `cp -r registry/email/providers/resend registry/email/providers/sendgrid`).
-
-2. Update the `package.json` name.
-3. Update `provider.yaml` with the new config requirements.
-4. Implement the transport/adapter in `src/`.
-5. Ensure the new provider passes the contract tests:
+2. Update `package.json` with the name `@plughub_/provider-<capability>-<provider>`.
+3. Update `provider.yaml` with the new id, name, configuration requirements, and deployment notes.
+4. Implement the transport and adapter in `src/`. Keep the adapter boundary: contract shapes in the adapter, vendor calls in the transport.
+5. Keep `src/index.ts` a side-effect-free entry point that exports the library service factory (`createEmailService` or `createStorageService`) and `loadConfig`, so the package can be imported without starting a server. If the provider has an HTTP server, put its entry point in a separate file such as `src/main.ts`.
+6. Add contract tests that run the shared suite against the new provider with external services mocked:
 
    ```bash
    pnpm --filter @plughub_/provider-email-sendgrid test
    ```
+
+7. Add a README, a changelog entry, and an `.env.example` with placeholders only. Never commit real credentials.
+8. Build and confirm the npm package includes compiled `dist/` JavaScript and type declarations.
+
+The same provider directory is the source for both delivery modes: `backkit add` copies it into user projects, and the package is published to npm for in-process imports. Read [`docs/registry.md`](./docs/registry.md) for the manifest formats and quality bar.
 
 ### Adding a New Capability
 
 If you want to add a completely new capability (e.g., Auth, Payments, Search):
 
 1. Create a new folder in `registry/` (e.g., `registry/auth`).
-2. Define the `capability.yaml` and `openapi.yaml`.
-3. Scaffold a provider inside `providers/`.
+2. Define `capability.yaml` and at least one contract document such as `openapi.yaml`.
+3. Add the first provider under `providers/` following the provider checklist above.
 4. Add validation tests to `packages/core/src/registry/validate.test.ts`.
+5. Open an issue or discussion before writing a large implementation. Contracts are easier to agree on before the code exists.
 
 ## Development Workflow
 

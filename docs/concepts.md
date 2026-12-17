@@ -1,0 +1,95 @@
+# Core concepts
+
+Plughub has four nouns and two delivery modes. Learn them once and the rest of the documentation reads quickly.
+
+## Capability
+
+A capability is a backend job, named by what it does rather than by the vendor that performs it. `email` sends transactional email. `storage` stores and retrieves files.
+
+Each capability lives in `registry/<id>/` with a `capability.yaml` manifest, one or more contract documents, and a `providers/` directory. The manifest records the capability's version, status, exports, and tags.
+
+## Contract
+
+A contract is the interface your application codes against. Email ships an OpenAPI document for its HTTP surface and an AsyncAPI document that specifies intended delivery events. The current email providers do not emit those events yet, so treat the AsyncAPI document as a contract for future work. Storage ships an OpenAPI document.
+
+The contract is the seam. It describes request and response shapes, status codes, and error cases without naming a vendor. When a provider implements the contract, it can be replaced by another provider that implements the same contract.
+
+Email's two providers ship identical contract test suites that run against the HTTP surface. Storage's provider currently ships adapter-level tests for the S3 client. A new provider becomes trustworthy when the same contract suite runs against it.
+
+## Provider
+
+A provider is one implementation of a capability. The registry currently includes:
+
+| Capability | Provider | npm package | Runs where |
+| --- | --- | --- | --- |
+| Email | `resend` | `@plughub_/provider-email-resend` | Node process, calls Resend's HTTP API |
+| Email | `smtp` | `@plughub_/provider-email-smtp` | Node process, talks to any SMTP server |
+| Storage | `s3` | `@plughub_/provider-storage-s3` | In-process, talks to any S3-compatible endpoint |
+
+A provider declares its configuration in `provider.yaml`, including which values are required and which are secrets. The CLI uses that manifest to print setup instructions after scaffolding, and each npm package validates the same fields through `loadConfig()`.
+
+The email scaffold ships an HTTP server as well as the in-process service. Storage does not ship an HTTP server. Library packages are imported in-process.
+
+## Adapter
+
+Inside a provider, the adapter is the code that translates the contract into the vendor's API. The email providers split this into an adapter, a transport, and a store. The adapter handles contract shapes. The transport talks to Resend or to an SMTP server.
+
+Adapters are an internal detail of a provider, but they explain the promise: two providers can look completely different underneath while exposing the same contract to your app.
+
+## Two delivery modes
+
+Every provider is available two ways. Both use the same provider implementation and the same contract.
+
+| | Scaffold (code generation) | Library (npm package) |
+| --- | --- | --- |
+| Get it | `npx @plughub_/backkit add <capability> --provider <provider>` | `npm install @plughub_/provider-<capability>-<provider>` |
+| Result | Editable TypeScript source, `package.json`, configuration files, and `backkit.json` in `./backend/<capability>/` | An npm dependency in `node_modules`; no generated directory |
+| Configuration | `.env` in the generated directory when `.env.example` ships; create it yourself for S3 | `loadConfig()` reads `process.env`; load `.env` with your runtime or pass a config object |
+| Updates | Snapshot; remove and scaffold again | Package manager updates through `package.json` and your lockfile |
+
+`loadConfig()` reads `process.env` and validates the provider's variables. It does not load a `.env` file automatically. In library mode, run with an env loader (for example `node --env-file=.env app.js`) or pass a config object to the service factory. In scaffold mode, the CLI copies `.env.example` to `.env` when the provider ships one, and the generated email provider scripts load it when you run `pnpm dev` or `pnpm start`. The same `loadConfig()` caveat applies if you import the generated source from your own process.
+
+## What "swap" means
+
+The contract shapes stay the same. What changes depends on how you consume the provider.
+
+### Scaffold, HTTP service
+
+Run `backend/email` as a process. Your app calls `POST /emails` and reads `GET /emails/:id`. The request and response shapes come from the contract.
+
+Swapping providers means removing the generated directory, scaffolding the other provider, setting its environment variables, and restarting. The calling code does not change. Storage has no HTTP server, so this option is email-only.
+
+### In-process service
+
+Import `createEmailService` or `createStorageService` and call it directly in your app. This avoids running a second process.
+
+You can import from scaffolded source (`./backend/email/src/index.js` or `./backend/storage/src/index.js`) or from an npm package (`@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`, or `@plughub_/provider-storage-s3`). Both forms export the same service factories and `loadConfig`.
+
+- **Scaffold mode:** remove `backend/email`, scaffold the other provider, and update the config values. The import path stays `./backend/email/src/index.js`.
+- **Library mode:** install the other provider package, change the import specifier, and update the environment variables or config object. Your lockfile records the package change.
+
+The service methods stay the same: `sendEmail` and `getEmailStatus` for email, `uploadFile`, `getDownloadUrl`, and `deleteFile` for storage. The provider configuration shape changes: Resend takes `{ apiKey }`, SMTP takes `{ host, port, user, password, secure? }`, and S3 takes `{ endpoint, accessKeyId, secretAccessKey, region? }`.
+
+Pick the HTTP service when you want the contract to be the only runtime dependency and another process is acceptable. Pick the in-process service, scaffolded or from npm, when you want everything in one Node process.
+
+## What you own
+
+In scaffold mode, the code in `backend/<capability>/` belongs to your project. There is no hosted runtime service in your request path and no required Plughub package to keep installed. You can read every file, change it, commit it, and deploy it with the rest of your app.
+
+Each generated directory includes a `backkit.json` record with the capability, provider, versions, and install time. `init` also writes a project-level `backkit.json` that lists everything it installed.
+
+There is no upgrade command for scaffolds yet. Updating means removing the generated directory and scaffolding the new version, then reviewing the diff. Keep your edits in a separate module if you expect to update often.
+
+In library mode, providers stay in `package.json` and your lockfile as normal dependencies. You can read the implementation in `node_modules` or in this repository, and you update by changing the package version. Because the packages are experimental, pin versions and read the changelog before upgrading.
+
+## Local first
+
+The scaffolded email directory includes a compose file that starts Mailpit on your machine. The SMTP provider's `.env.example` points at it. In library mode, point `SMTP_*` at any SMTP server you run, including a Mailpit instance started separately. The S3 provider points at any endpoint, including MinIO.
+
+Local development does not require a cloud account. Managed providers are a deployment choice, not a prerequisite.
+
+## Status
+
+Capabilities and providers carry a status: `experimental`, `beta`, or `stable`. Everything in the registry is currently `experimental`, and the published provider packages are experimental too.
+
+Experimental means the contract may change in a minor release. Pin the version you scaffold or install, read the changelog before updating, and treat the generated code or package version as part of your project rather than something that updates itself. Published npm package versions can differ from the versions in capability or provider manifests; check `npm view <package> version` for the package you installed.
