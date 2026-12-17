@@ -1,9 +1,14 @@
 import { ArrowUpRight, Boxes, Check, FileCode, Lock, Package } from 'lucide-react'
 import { CopyCommand } from '../components/CopyCommand'
 import { StatusBadge } from '../components/StatusBadge'
-import { capabilityEntries, installCommand, libraryInstallCommand, providerCount } from '../lib/registry'
-import type { CapabilityEntry, ConfigField, RegistryProvider } from '../lib/registry-types'
 import { GITHUB_URL, usePageMeta } from '../lib/meta'
+import {
+  capabilityEntries,
+  installCommand,
+  libraryInstallCommand,
+  providerCount,
+} from '../lib/registry'
+import type { CapabilityEntry, ConfigField, RegistryProvider } from '../lib/registry-types'
 import { Link } from '../lib/router'
 
 const INTEGRATION: Record<string, string> = {
@@ -89,7 +94,9 @@ function ProviderCard({
                       <td className="px-3 py-2.5 align-top">
                         <span className="flex items-center gap-1.5 font-mono text-[11.5px] text-ink">
                           {key}
-                          {field.secret && <Lock className="h-3 w-3 text-muted" aria-label="Secret" />}
+                          {field.secret && (
+                            <Lock className="h-3 w-3 text-muted" aria-label="Secret" />
+                          )}
                         </span>
                         {field.description && (
                           <span className="mt-0.5 block text-[11.5px] leading-relaxed text-muted">
@@ -207,7 +214,9 @@ function CapabilitySection({ capability, index }: { capability: CapabilityEntry;
             {String(index + 1).padStart(2, '0')} · {manifest.id} · v{manifest.version}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
-            <h2 className="break-words font-display text-4xl font-bold tracking-[-0.035em]">{manifest.name}</h2>
+            <h2 className="break-words font-display text-4xl font-bold tracking-[-0.035em]">
+              {manifest.name}
+            </h2>
             <StatusBadge status={manifest.status} />
           </div>
           <p className="mt-3 max-w-2xl break-words text-[14.5px] leading-relaxed text-muted">
@@ -230,7 +239,9 @@ function CapabilitySection({ capability, index }: { capability: CapabilityEntry;
 
         <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:w-[420px] lg:max-w-full">
           <div className="min-w-0 rounded-lg border border-rule bg-paper-2 p-4">
-            <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted">Contracts</p>
+            <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted">
+              Contracts
+            </p>
             <ul className="mt-2 space-y-1.5">
               {contracts.map((contract) => (
                 <li key={`${contract.type}-${contract.path}`}>
@@ -293,9 +304,10 @@ export function RegistryPage() {
                 The registry behind the CLI and the npm packages.
               </h1>
               <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-muted">
-                Every capability, provider, export, and environment variable on this page is generated
-                from the repository manifests at build time. Each provider ships two ways: scaffolded
-                TypeScript source via backkit, or the same implementation as an in-process npm package.
+                Every capability, provider, export, and environment variable on this page is
+                generated from the repository manifests at build time. Each provider ships two ways:
+                scaffolded TypeScript source via backkit, or the same implementation as an
+                in-process npm package.
               </p>
             </div>
 
@@ -368,11 +380,7 @@ export function RegistryPage() {
 
       <div className="page-shell space-y-14 py-12 md:py-16">
         {capabilityEntries.map((capability, index) => (
-          <CapabilitySection
-            key={capability.manifest.id}
-            capability={capability}
-            index={index}
-          />
+          <CapabilitySection key={capability.manifest.id} capability={capability} index={index} />
         ))}
 
         <section className="min-w-0 rounded-xl border border-ink bg-ink p-6 text-paper md:p-8">

@@ -104,12 +104,12 @@ The generated `package.json` is a normal package manifest, so any package manage
 
 The generated setup guidance prints `pnpm dev` as an example. Use the equivalent command for your package manager:
 
-| Package manager | Command |
-| --- | --- |
-| pnpm | `pnpm dev` |
-| npm | `npm run dev` |
-| yarn | `yarn dev` |
-| bun | `bun run dev` |
+| Package manager | Command       |
+| --------------- | ------------- |
+| pnpm            | `pnpm dev`    |
+| npm             | `npm run dev` |
+| yarn            | `yarn dev`    |
+| bun             | `bun run dev` |
 
 Run it from `backend/<capability>`, where the provider's `package.json` lives.
 

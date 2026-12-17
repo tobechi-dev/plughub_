@@ -20,11 +20,11 @@ Email's two providers ship identical contract test suites that run against the H
 
 A provider is one implementation of a capability. The registry currently includes:
 
-| Capability | Provider | npm package | Runs where |
-| --- | --- | --- | --- |
-| Email | `resend` | `@plughub_/provider-email-resend` | Node process, calls Resend's HTTP API |
-| Email | `smtp` | `@plughub_/provider-email-smtp` | Node process, talks to any SMTP server |
-| Storage | `s3` | `@plughub_/provider-storage-s3` | In-process, talks to any S3-compatible endpoint |
+| Capability | Provider | npm package                       | Runs where                                      |
+| ---------- | -------- | --------------------------------- | ----------------------------------------------- |
+| Email      | `resend` | `@plughub_/provider-email-resend` | Node process, calls Resend's HTTP API           |
+| Email      | `smtp`   | `@plughub_/provider-email-smtp`   | Node process, talks to any SMTP server          |
+| Storage    | `s3`     | `@plughub_/provider-storage-s3`   | In-process, talks to any S3-compatible endpoint |
 
 A provider declares its configuration in `provider.yaml`, including which values are required and which are secrets. The CLI uses that manifest to print setup instructions after scaffolding, and each npm package validates the same fields through `loadConfig()`.
 
@@ -40,12 +40,12 @@ Adapters are an internal detail of a provider, but they explain the promise: two
 
 Every provider is available two ways. Both use the same provider implementation and the same contract.
 
-| | Scaffold (code generation) | Library (npm package) |
-| --- | --- | --- |
-| Get it | `npx @plughub_/backkit add <capability> --provider <provider>` | `npm install @plughub_/provider-<capability>-<provider>` |
-| Result | Editable TypeScript source, `package.json`, configuration files, and `backkit.json` in `./backend/<capability>/` | An npm dependency in `node_modules`; no generated directory |
-| Configuration | `.env` in the generated directory when `.env.example` ships; create it yourself for S3 | `loadConfig()` reads `process.env`; load `.env` with your runtime or pass a config object |
-| Updates | Snapshot; remove and scaffold again | Package manager updates through `package.json` and your lockfile |
+|               | Scaffold (code generation)                                                                                       | Library (npm package)                                                                     |
+| ------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Get it        | `npx @plughub_/backkit add <capability> --provider <provider>`                                                   | `npm install @plughub_/provider-<capability>-<provider>`                                  |
+| Result        | Editable TypeScript source, `package.json`, configuration files, and `backkit.json` in `./backend/<capability>/` | An npm dependency in `node_modules`; no generated directory                               |
+| Configuration | `.env` in the generated directory when `.env.example` ships; create it yourself for S3                           | `loadConfig()` reads `process.env`; load `.env` with your runtime or pass a config object |
+| Updates       | Snapshot; remove and scaffold again                                                                              | Package manager updates through `package.json` and your lockfile                          |
 
 `loadConfig()` reads `process.env` and validates the provider's variables. It does not load a `.env` file automatically. In library mode, run with an env loader (for example `node --env-file=.env app.js`) or pass a config object to the service factory. In scaffold mode, the CLI copies `.env.example` to `.env` when the provider ships one, and the generated email provider scripts load it when you run `pnpm dev` or `pnpm start`. The same `loadConfig()` caveat applies if you import the generated source from your own process.
 

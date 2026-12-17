@@ -21,6 +21,7 @@ export function SiteHeader() {
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname is the trigger to close the mobile menu
   useEffect(() => {
     setMobileOpen(false)
   }, [pathname])

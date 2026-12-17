@@ -1,11 +1,11 @@
 import { Check, Search, Terminal } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { cn } from '../lib/cn'
 import { docs } from '../lib/docs'
 import { extractHeadings } from '../lib/markdown'
-import { capabilityEntries, installCommand, libraryInstallCommand } from '../lib/registry'
 import { GITHUB_URL, NPM_URL } from '../lib/meta'
+import { capabilityEntries, installCommand, libraryInstallCommand } from '../lib/registry'
 import { useRouter } from '../lib/router'
-import { cn } from '../lib/cn'
 import { useCopy } from '../lib/useCopy'
 
 interface PaletteItem {
@@ -21,12 +21,48 @@ interface PaletteItem {
 const PAGES: PaletteItem[] = [
   { id: 'page-home', label: 'Home', group: 'Pages', href: '/', hint: 'Overview' },
   { id: 'page-docs', label: 'Documentation', group: 'Pages', href: '/docs', hint: 'All guides' },
-  { id: 'page-registry', label: 'Registry', group: 'Pages', href: '/registry', hint: 'Capabilities and providers' },
-  { id: 'page-community', label: 'Community', group: 'Pages', href: '/docs/community', hint: 'Ask and contribute' },
-  { id: 'page-github', label: 'GitHub repository', group: 'Pages', href: GITHUB_URL, external: true },
-  { id: 'page-discussions', label: 'Discussions', group: 'Pages', href: `${GITHUB_URL}/discussions`, external: true },
-  { id: 'page-issues', label: 'Issues', group: 'Pages', href: `${GITHUB_URL}/issues`, external: true },
-  { id: 'page-npm', label: '@plughub_/backkit on npm', group: 'Pages', href: NPM_URL, external: true },
+  {
+    id: 'page-registry',
+    label: 'Registry',
+    group: 'Pages',
+    href: '/registry',
+    hint: 'Capabilities and providers',
+  },
+  {
+    id: 'page-community',
+    label: 'Community',
+    group: 'Pages',
+    href: '/docs/community',
+    hint: 'Ask and contribute',
+  },
+  {
+    id: 'page-github',
+    label: 'GitHub repository',
+    group: 'Pages',
+    href: GITHUB_URL,
+    external: true,
+  },
+  {
+    id: 'page-discussions',
+    label: 'Discussions',
+    group: 'Pages',
+    href: `${GITHUB_URL}/discussions`,
+    external: true,
+  },
+  {
+    id: 'page-issues',
+    label: 'Issues',
+    group: 'Pages',
+    href: `${GITHUB_URL}/issues`,
+    external: true,
+  },
+  {
+    id: 'page-npm',
+    label: '@plughub_/backkit on npm',
+    group: 'Pages',
+    href: NPM_URL,
+    external: true,
+  },
 ]
 
 const DOC_ITEMS: PaletteItem[] = docs.map((doc) => ({
@@ -294,7 +330,10 @@ export function CommandPalette() {
                       <span className="flex min-w-0 items-center gap-2">
                         {item.command && (
                           <Terminal
-                            className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-accent' : 'text-muted')}
+                            className={cn(
+                              'h-3.5 w-3.5 shrink-0',
+                              active ? 'text-accent' : 'text-muted',
+                            )}
                           />
                         )}
                         <span

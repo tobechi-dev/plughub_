@@ -1,15 +1,16 @@
 import { useEffect } from 'react'
 import { Layout } from './components/Layout'
+import { usePathname } from './lib/router'
 import { DocPage } from './pages/DocPage'
 import { DocsIndex } from './pages/DocsIndex'
 import { Home } from './pages/Home'
 import { NotFound } from './pages/NotFound'
 import { RegistryPage } from './pages/RegistryPage'
-import { usePathname } from './lib/router'
 
 function Routes() {
   const pathname = usePathname()
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname is the trigger for the scroll reset
   useEffect(() => {
     if (window.location.hash) return
     window.scrollTo(0, 0)

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/a11y/noNoninteractiveTabindex: scrollable registry output must be keyboard focusable
 import {
   ArrowRight,
   ArrowUpRight,
@@ -13,7 +14,11 @@ import {
   ShieldCheck,
   Terminal,
 } from 'lucide-react'
-import { Link } from '../lib/router'
+import { CopyCommand } from '../components/CopyCommand'
+import { StatusBadge } from '../components/StatusBadge'
+import { SwapDemo } from '../components/SwapDemo'
+import { docs } from '../lib/docs'
+import { GITHUB_URL, NPM_URL, SITE_DESCRIPTION, usePageMeta } from '../lib/meta'
 import {
   capabilityCount,
   capabilityEntries,
@@ -22,11 +27,7 @@ import {
   providerCount,
   providerMode,
 } from '../lib/registry'
-import { SITE_DESCRIPTION, usePageMeta, GITHUB_URL, NPM_URL } from '../lib/meta'
-import { CopyCommand } from '../components/CopyCommand'
-import { StatusBadge } from '../components/StatusBadge'
-import { SwapDemo } from '../components/SwapDemo'
-import { docs } from '../lib/docs'
+import { Link } from '../lib/router'
 
 const LIST_OUTPUT = `ID       NAME     VERSION  STATUS        PROVIDERS
 ──────── ──────── ──────── ───────────── ────────────
@@ -58,28 +59,32 @@ const email = createEmailService(loadConfig())`
 const COMMUNITY_LINKS = [
   {
     title: 'Ask a question',
-    description: 'GitHub Discussions is for “how do I…” questions, ideas, and showing what you built.',
+    description:
+      'GitHub Discussions is for “how do I…” questions, ideas, and showing what you built.',
     href: `${GITHUB_URL}/discussions`,
     icon: MessagesSquare,
     action: 'Open Discussions',
   },
   {
     title: 'Report a bug',
-    description: 'Use the bug template with a command, expected result, and the smallest reproduction you have.',
+    description:
+      'Use the bug template with a command, expected result, and the smallest reproduction you have.',
     href: `${GITHUB_URL}/issues/new/choose`,
     icon: Bug,
     action: 'Open an issue',
   },
   {
     title: 'Contribute a fix',
-    description: 'Focused pull requests with a test or a clear reproduction get reviewed fastest. Issues labelled good first issue are scoped for newcomers.',
+    description:
+      'Focused pull requests with a test or a clear reproduction get reviewed fastest. Issues labelled good first issue are scoped for newcomers.',
     href: `${GITHUB_URL}/blob/main/CONTRIBUTING.md`,
     icon: HeartHandshake,
     action: 'Read CONTRIBUTING.md',
   },
   {
     title: 'Report a vulnerability',
-    description: 'Follow the security policy instead of opening a public issue. Include the affected version and a repro.',
+    description:
+      'Follow the security policy instead of opening a public issue. Include the affected version and a repro.',
     href: `${GITHUB_URL}/blob/main/SECURITY.md`,
     icon: ShieldCheck,
     action: 'Read SECURITY.md',
@@ -136,8 +141,7 @@ export function Home() {
             </p>
 
             <h1 className="mt-5 max-w-[14ch] font-display text-[clamp(2.6rem,7.4vw,5.6rem)] font-bold leading-[0.93] tracking-[-0.05em] sm:max-w-[13ch]">
-              Backend plumbing you can{' '}
-              <span className="hero-mark">scaffold or import.</span>
+              Backend plumbing you can <span className="hero-mark">scaffold or import.</span>
             </h1>
 
             <p className="mt-6 max-w-lg text-[16px] leading-relaxed text-muted md:text-[17px]">
@@ -179,8 +183,13 @@ export function Home() {
                 { value: 'Apache-2.0', label: 'license' },
                 { value: '2', label: 'delivery modes' },
               ].map((fact) => (
-                <div key={fact.label} className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-                  <dt className="font-display text-lg font-semibold tracking-tight">{fact.value}</dt>
+                <div
+                  key={fact.label}
+                  className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2"
+                >
+                  <dt className="font-display text-lg font-semibold tracking-tight">
+                    {fact.value}
+                  </dt>
                   <dd className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
                     {fact.label}
                   </dd>
@@ -213,13 +222,15 @@ export function Home() {
                   <span className="text-accent">$</span> npx @plughub_/backkit list
                 </p>
                 <div className="relative mt-3 min-w-0">
-                  <pre
-                    tabIndex={0}
+                  <section
                     aria-label="backkit list output"
-                    className="max-w-full overflow-x-auto overscroll-x-contain font-mono text-[10.5px] leading-5 text-[#e8eadf] sm:text-[12px] sm:leading-6"
+                    tabIndex={0}
+                    className="max-w-full overflow-x-auto overscroll-x-contain"
                   >
-                    {LIST_OUTPUT}
-                  </pre>
+                    <pre className="font-mono text-[10.5px] leading-5 text-[#e8eadf] sm:text-[12px] sm:leading-6">
+                      {LIST_OUTPUT}
+                    </pre>
+                  </section>
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-y-0 right-0 w-9 bg-gradient-to-l from-[#10130f] via-[#10130f]/80 to-transparent sm:hidden"
@@ -231,9 +242,10 @@ export function Home() {
               </div>
               <div className="border-t border-white/10 px-3 py-4 sm:px-5">
                 <p className="font-mono text-[11px] leading-relaxed text-white/55">
-                  Every provider listed here is available as scaffolded source and as an npm package.
-                  Registry data is read from <span className="text-white/70">registry/*</span> when
-                  this site builds, so this page cannot invent capabilities.
+                  Every provider listed here is available as scaffolded source and as an npm
+                  package. Registry data is read from{' '}
+                  <span className="text-white/70">registry/*</span> when this site builds, so this
+                  page cannot invent capabilities.
                 </p>
               </div>
             </div>
@@ -294,8 +306,8 @@ export function Home() {
             <p>
               Most backend tools ask you to move your data path onto their runtime. Plughub does the
               opposite. It publishes known-good provider implementations and lets you consume them
-              two ways: copy the TypeScript source into your project, or install the provider package
-              from npm and import it in-process.
+              two ways: copy the TypeScript source into your project, or install the provider
+              package from npm and import it in-process.
             </p>
             <p>
               Each capability is defined by a contract. Both email providers run the same shared
@@ -476,7 +488,10 @@ export function Home() {
                         {capability.manifest.id} · v{capability.manifest.version}
                       </p>
                     </div>
-                    <StatusBadge status={capability.manifest.status} className="shrink-0 self-start" />
+                    <StatusBadge
+                      status={capability.manifest.status}
+                      className="shrink-0 self-start"
+                    />
                   </div>
 
                   <div className="flex flex-1 flex-col px-5 py-5 sm:px-6">
@@ -503,12 +518,7 @@ export function Home() {
                         <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted">
                           Scaffold · code generation
                         </p>
-                        <CopyCommand
-                          command={command}
-                          tone="light"
-                          size="sm"
-                          className="mt-1.5"
-                        />
+                        <CopyCommand command={command} tone="light" size="sm" className="mt-1.5" />
                       </div>
                       <div>
                         <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted">
@@ -518,10 +528,7 @@ export function Home() {
                           {capability.providers.map((provider) => (
                             <CopyCommand
                               key={provider.id}
-                              command={libraryInstallCommand(
-                                capability.manifest.id,
-                                provider.id,
-                              )}
+                              command={libraryInstallCommand(capability.manifest.id, provider.id)}
                               tone="light"
                               size="sm"
                             />
@@ -688,7 +695,9 @@ export function Home() {
                 <h3 className="mt-4 font-display text-xl font-semibold tracking-[-0.02em]">
                   {item.title}
                 </h3>
-                <p className="mt-2 flex-1 text-[13px] leading-relaxed text-muted">{item.description}</p>
+                <p className="mt-2 flex-1 text-[13px] leading-relaxed text-muted">
+                  {item.description}
+                </p>
                 <span className="mt-4 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink">
                   {item.action}
                   <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
@@ -733,7 +742,10 @@ export function Home() {
               />
             </div>
             <div className="flex flex-wrap gap-4 font-mono text-[10.5px] uppercase tracking-[0.12em]">
-              <Link to="/docs/quickstart" className="text-paper/65 transition-colors hover:text-accent">
+              <Link
+                to="/docs/quickstart"
+                className="text-paper/65 transition-colors hover:text-accent"
+              >
                 Quickstart →
               </Link>
               <a

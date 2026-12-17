@@ -11,7 +11,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { DocsLayout } from '../components/DocsLayout'
-import { docs, type DocEntry } from '../lib/docs'
+import { type DocEntry, docs } from '../lib/docs'
 import { GITHUB_URL, usePageMeta } from '../lib/meta'
 import { Link } from '../lib/router'
 
@@ -72,8 +72,8 @@ export function DocsIndex() {
           Plughub is a small registry with two delivery modes: the backkit CLI scaffolds provider
           source into your project, and provider packages on npm expose the same implementations for
           in-process import. These pages explain both, what ships, and where the edges are. They are
-          written from the same Markdown that lives in{' '}
-          <code className="inline-code">docs/</code> on GitHub.
+          written from the same Markdown that lives in <code className="inline-code">docs/</code> on
+          GitHub.
         </p>
         <div className="mt-6 flex flex-wrap gap-2">
           <span className="rounded-full border border-rule bg-paper-2 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
@@ -107,7 +107,9 @@ export function DocsIndex() {
 
       <div className="mt-14">
         <div className="flex items-end justify-between gap-4 border-b border-rule pb-3">
-          <h2 className="font-display text-2xl font-semibold tracking-[-0.02em]">When something breaks</h2>
+          <h2 className="font-display text-2xl font-semibold tracking-[-0.02em]">
+            When something breaks
+          </h2>
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
             {help.length} pages
           </span>
@@ -130,8 +132,8 @@ export function DocsIndex() {
           <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-paper/60">
             <code className="font-mono text-paper/85">/llms.txt</code> lists every doc for both
             delivery modes, with package names, caveats, and canonical URLs. Open any page and use{' '}
-            <strong className="font-semibold text-paper/90">Copy Markdown</strong> to paste the exact
-            source into a prompt or an editor.
+            <strong className="font-semibold text-paper/90">Copy Markdown</strong> to paste the
+            exact source into a prompt or an editor.
           </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row md:flex-col">

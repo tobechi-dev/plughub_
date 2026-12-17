@@ -58,9 +58,7 @@ export function SwapDemo() {
               onClick={() => setMode(option.id)}
               className={cn(
                 'min-h-11 min-w-0 flex-1 whitespace-normal rounded-md px-1.5 py-1.5 text-center text-[11.5px] font-medium leading-tight transition-colors sm:min-h-0 sm:flex-none sm:whitespace-nowrap sm:px-3.5 sm:text-[12.5px]',
-                mode === option.id
-                  ? 'bg-ink text-paper'
-                  : 'text-muted hover:text-ink',
+                mode === option.id ? 'bg-ink text-paper' : 'text-muted hover:text-ink',
               )}
               aria-pressed={mode === option.id}
             >
@@ -76,7 +74,11 @@ export function SwapDemo() {
       <div className="grid gap-5 p-5 lg:grid-cols-[1.35fr_1fr]">
         <div className="min-w-0 space-y-4">
           {mode === 'http' ? (
-            <CodeBlock code={HTTP_SNIPPET} lang="ts" title="Scaffolded service caller (src/welcome.ts)" />
+            <CodeBlock
+              code={HTTP_SNIPPET}
+              lang="ts"
+              title="Scaffolded service caller (src/welcome.ts)"
+            />
           ) : (
             <>
               <CodeBlock code={RESEND_SNIPPET} lang="ts" title="Resend configuration" />

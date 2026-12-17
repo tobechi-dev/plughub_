@@ -1,9 +1,9 @@
 import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, Pencil } from 'lucide-react'
 import { useMemo } from 'react'
 import { DocsLayout } from '../components/DocsLayout'
-import { getDoc, getDocNeighbors, readingTime, editUrl, rawUrl } from '../lib/docs'
+import { editUrl, getDoc, getDocNeighbors, rawUrl, readingTime } from '../lib/docs'
+import { extractHeadings, Markdown } from '../lib/markdown'
 import { usePageMeta } from '../lib/meta'
-import { Markdown, extractHeadings } from '../lib/markdown'
 import { Link } from '../lib/router'
 import { useCopy } from '../lib/useCopy'
 import { NotFound } from './NotFound'
@@ -89,8 +89,8 @@ export function DocPage({ slug }: { slug: string }) {
 
         <footer className="mt-12 border-t border-rule pt-6">
           <p className="text-[13px] leading-relaxed text-muted">
-            Found something wrong? Use <strong className="font-semibold text-ink">Edit</strong> above
-            to open a pull request, or ask in{' '}
+            Found something wrong? Use <strong className="font-semibold text-ink">Edit</strong>{' '}
+            above to open a pull request, or ask in{' '}
             <a
               href="https://github.com/tobechi-dev/plughub_/discussions"
               target="_blank"

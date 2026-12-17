@@ -1,10 +1,10 @@
-import readme from '../../../../docs/README.md?raw'
-import quickstart from '../../../../docs/quickstart.md?raw'
-import concepts from '../../../../docs/concepts.md?raw'
 import cli from '../../../../docs/cli.md?raw'
+import community from '../../../../docs/community.md?raw'
+import concepts from '../../../../docs/concepts.md?raw'
+import quickstart from '../../../../docs/quickstart.md?raw'
+import readme from '../../../../docs/README.md?raw'
 import registry from '../../../../docs/registry.md?raw'
 import troubleshooting from '../../../../docs/troubleshooting.md?raw'
-import community from '../../../../docs/community.md?raw'
 
 export interface DocEntry {
   slug: string

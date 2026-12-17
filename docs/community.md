@@ -4,15 +4,15 @@ Plughub is a small open-source project. The fastest way to get help is to ask in
 
 ## Where to go
 
-| You want to | Go to |
-| --- | --- |
-| Ask how something works | [GitHub Discussions](https://github.com/tobechi-dev/plughub_/discussions) |
-| Report a reproducible bug | [Bug report](https://github.com/tobechi-dev/plughub_/issues/new/choose) |
-| Suggest a feature | [Feature request](https://github.com/tobechi-dev/plughub_/issues/new/choose) |
-| Propose a capability or provider | [New capability or provider](https://github.com/tobechi-dev/plughub_/issues/new/choose) |
-| Report a security problem | [SECURITY.md](https://github.com/tobechi-dev/plughub_/blob/main/SECURITY.md) |
-| Read the contribution rules | [CONTRIBUTING.md](https://github.com/tobechi-dev/plughub_/blob/main/CONTRIBUTING.md) |
-| Read the code of conduct | [CODE_OF_CONDUCT.md](https://github.com/tobechi-dev/plughub_/blob/main/CODE_OF_CONDUCT.md) |
+| You want to                      | Go to                                                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------ |
+| Ask how something works          | [GitHub Discussions](https://github.com/tobechi-dev/plughub_/discussions)                  |
+| Report a reproducible bug        | [Bug report](https://github.com/tobechi-dev/plughub_/issues/new/choose)                    |
+| Suggest a feature                | [Feature request](https://github.com/tobechi-dev/plughub_/issues/new/choose)               |
+| Propose a capability or provider | [New capability or provider](https://github.com/tobechi-dev/plughub_/issues/new/choose)    |
+| Report a security problem        | [SECURITY.md](https://github.com/tobechi-dev/plughub_/blob/main/SECURITY.md)               |
+| Read the contribution rules      | [CONTRIBUTING.md](https://github.com/tobechi-dev/plughub_/blob/main/CONTRIBUTING.md)       |
+| Read the code of conduct         | [CODE_OF_CONDUCT.md](https://github.com/tobechi-dev/plughub_/blob/main/CODE_OF_CONDUCT.md) |
 
 Discussions is the place for questions, ideas, and showing what you built. Issues are for work that can be closed: a bug with a reproduction, a scoped feature, or a capability proposal with enough detail to evaluate.
 

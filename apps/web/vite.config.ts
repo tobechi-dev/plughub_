@@ -1,4 +1,4 @@
-import { copyFile, readFile, readdir, stat } from 'node:fs/promises'
+import { copyFile, readdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
@@ -61,9 +61,7 @@ function registryPlugin(): Plugin {
               const envExample = await fileExists(envExamplePath)
               if (envExample) this.addWatchFile(envExamplePath)
               providers.push({ ...provider, envExample })
-            } catch {
-              continue
-            }
+            } catch {}
           }
         } catch {
           // A capability without providers is valid while it is being designed.

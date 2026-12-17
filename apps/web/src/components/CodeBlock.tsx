@@ -70,7 +70,12 @@ export function CodeBlock({ code, lang, title, variant = 'panel', className }: C
   }
 
   return (
-    <div className={cn('min-w-0 max-w-full overflow-hidden rounded-xl border border-white/10 bg-[#10130f]', className)}>
+    <div
+      className={cn(
+        'min-w-0 max-w-full overflow-hidden rounded-xl border border-white/10 bg-[#10130f]',
+        className,
+      )}
+    >
       <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-white/45">
           <span className="flex gap-1.5" aria-hidden="true">

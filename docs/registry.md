@@ -4,10 +4,10 @@ The registry is the catalog behind both delivery paths. It is a directory in thi
 
 ## What is in it
 
-| Capability | Version | Status | Providers | npm packages | Integration |
-| --- | --- | --- | --- | --- | --- |
-| `email` | 0.1.0 | experimental | `resend`, `smtp` | `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp` | Scaffold: HTTP service or in-process. Library: in-process. |
-| `storage` | 0.1.0 | experimental | `s3` | `@plughub_/provider-storage-s3` | In-process only, scaffold or library. |
+| Capability | Version | Status       | Providers        | npm packages                                                       | Integration                                                |
+| ---------- | ------- | ------------ | ---------------- | ------------------------------------------------------------------ | ---------------------------------------------------------- |
+| `email`    | 0.1.0   | experimental | `resend`, `smtp` | `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp` | Scaffold: HTTP service or in-process. Library: in-process. |
+| `storage`  | 0.1.0   | experimental | `s3`             | `@plughub_/provider-storage-s3`                                    | In-process only, scaffold or library.                      |
 
 Email has an OpenAPI contract for `POST /emails` and `GET /emails/{id}`, plus an AsyncAPI contract describing intended delivery events. The current providers do not emit those events yet. Storage has an OpenAPI contract for upload, download URL, and delete operations.
 

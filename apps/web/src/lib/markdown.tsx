@@ -221,10 +221,11 @@ export function renderInline(text: string, keyPrefix = 'i'): ReactNode[] {
   // cannot share or corrupt `lastIndex`.
   const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/
   let lastIndex = 0
-  let match: RegExpExecArray | null
   let count = 0
 
-  while ((match = pattern.exec(text.slice(lastIndex))) !== null) {
+  while (true) {
+    const match = pattern.exec(text.slice(lastIndex))
+    if (!match) break
     const start = lastIndex + match.index
     if (start > lastIndex) {
       nodes.push(text.slice(lastIndex, start))
@@ -255,6 +256,16 @@ export function renderInline(text: string, keyPrefix = 'i'): ReactNode[] {
   return nodes
 }
 
+function withKeys<T>(values: T[], getKey: (value: T) => string): { key: string; value: T }[] {
+  const counts = new Map<string, number>()
+  return values.map((value) => {
+    const base = getKey(value)
+    const occurrence = counts.get(base) ?? 0
+    counts.set(base, occurrence + 1)
+    return { key: `${base}-${occurrence}`, value }
+  })
+}
+
 function renderBlock(block: Block, index: number): ReactNode {
   switch (block.kind) {
     case 'heading': {
@@ -269,7 +280,12 @@ function renderBlock(block: Block, index: number): ReactNode {
         `h${block.level}`,
         { key: index, id: block.id, className: 'doc-heading' },
         renderInline(block.text, `h${index}`),
-        <a key="anchor" className="doc-anchor" href={`#${block.id}`} aria-label="Link to this section">
+        <a
+          key="anchor"
+          className="doc-anchor"
+          href={`#${block.id}`}
+          aria-label="Link to this section"
+        >
           #
         </a>,
       )
@@ -277,13 +293,15 @@ function renderBlock(block: Block, index: number): ReactNode {
     case 'paragraph':
       return <p key={index}>{renderInline(block.text, `p${index}`)}</p>
     case 'code':
-      return <CodeBlock key={index} code={block.code} lang={block.lang || undefined} variant="doc" />
+      return (
+        <CodeBlock key={index} code={block.code} lang={block.lang || undefined} variant="doc" />
+      )
     case 'list': {
       const Tag = block.ordered ? 'ol' : 'ul'
       return (
         <Tag key={index}>
-          {block.items.map((item, itemIndex) => (
-            <li key={itemIndex}>{renderInline(item, `l${index}-${itemIndex}`)}</li>
+          {withKeys(block.items, (item) => item).map(({ key, value }) => (
+            <li key={key}>{renderInline(value, `l${index}-${key}`)}</li>
           ))}
         </Tag>
       )
@@ -294,16 +312,16 @@ function renderBlock(block: Block, index: number): ReactNode {
           <table className="doc-table">
             <thead>
               <tr>
-                {block.head.map((cell, cellIndex) => (
-                  <th key={cellIndex}>{renderInline(cell, `th${index}-${cellIndex}`)}</th>
+                {withKeys(block.head, (cell) => cell).map(({ key, value }) => (
+                  <th key={key}>{renderInline(value, `th${index}-${key}`)}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {block.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  {row.map((cell, cellIndex) => (
-                    <td key={cellIndex}>{renderInline(cell, `td${index}-${rowIndex}-${cellIndex}`)}</td>
+              {withKeys(block.rows, (row) => row.join('|')).map(({ key: rowKey, value: row }) => (
+                <tr key={rowKey}>
+                  {withKeys(row, (cell) => cell).map(({ key: cellKey, value: cell }) => (
+                    <td key={cellKey}>{renderInline(cell, `td${index}-${rowKey}-${cellKey}`)}</td>
                   ))}
                 </tr>
               ))}

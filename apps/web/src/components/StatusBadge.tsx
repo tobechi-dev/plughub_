@@ -1,6 +1,6 @@
-import type { ManifestStatus } from '../lib/registry-types'
-import { statusLabel } from '../lib/registry'
 import { cn } from '../lib/cn'
+import { statusLabel } from '../lib/registry'
+import type { ManifestStatus } from '../lib/registry-types'
 
 const STATUS_STYLES: Record<ManifestStatus, string> = {
   experimental: 'border-amber-300/60 bg-amber-100/70 text-amber-900',

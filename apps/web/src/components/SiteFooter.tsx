@@ -28,7 +28,11 @@ const COLUMNS = [
     links: [
       { label: 'Apache-2.0 license', href: `${GITHUB_URL}/blob/main/LICENSE`, internal: false },
       { label: 'Security policy', href: `${GITHUB_URL}/blob/main/SECURITY.md`, internal: false },
-      { label: 'Code of conduct', href: `${GITHUB_URL}/blob/main/CODE_OF_CONDUCT.md`, internal: false },
+      {
+        label: 'Code of conduct',
+        href: `${GITHUB_URL}/blob/main/CODE_OF_CONDUCT.md`,
+        internal: false,
+      },
       { label: 'Issues', href: `${GITHUB_URL}/issues`, internal: false },
     ],
   },

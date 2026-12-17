@@ -10,24 +10,24 @@ Adding email or file storage usually means choosing between a backend platform t
 
 ## Two delivery modes
 
-| | Scaffold (code generation) | Library (npm package) |
-| --- | --- | --- |
-| Get it | `npx @plughub_/backkit add <capability> --provider <provider>` | `npm install @plughub_/provider-<capability>-<provider>` |
-| What you get | Editable TypeScript source, `package.json`, configuration files, and a `backkit.json` record in `./backend/<capability>/` | The same provider as an npm dependency, with `createEmailService` or `createStorageService` and `loadConfig` exports |
-| Where it runs | Email: HTTP service or in-process import. Storage: in-process only. | In-process import |
-| Configuration | A `.env` file in the generated directory when the provider ships `.env.example`; create it yourself for S3 | `loadConfig()` reads `process.env`; load `.env` with your runtime or pass a config object |
-| Updates | Snapshot with no upgrade command; remove the directory and scaffold again | Follows `package.json` and your lockfile like any other npm dependency |
+|               | Scaffold (code generation)                                                                                                | Library (npm package)                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Get it        | `npx @plughub_/backkit add <capability> --provider <provider>`                                                            | `npm install @plughub_/provider-<capability>-<provider>`                                                             |
+| What you get  | Editable TypeScript source, `package.json`, configuration files, and a `backkit.json` record in `./backend/<capability>/` | The same provider as an npm dependency, with `createEmailService` or `createStorageService` and `loadConfig` exports |
+| Where it runs | Email: HTTP service or in-process import. Storage: in-process only.                                                       | In-process import                                                                                                    |
+| Configuration | A `.env` file in the generated directory when the provider ships `.env.example`; create it yourself for S3                | `loadConfig()` reads `process.env`; load `.env` with your runtime or pass a config object                            |
+| Updates       | Snapshot with no upgrade command; remove the directory and scaffold again                                                 | Follows `package.json` and your lockfile like any other npm dependency                                               |
 
 The published provider packages are `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`, and `@plughub_/provider-storage-s3`. Check `npm view <package> version` for the published version of a package; package versions and capability manifest versions are tracked separately.
 
 ## How it fits together
 
-| Piece | What it is |
-| --- | --- |
-| Capability | A backend job such as `email` or `storage`, defined by a contract. |
-| Contract | The OpenAPI document (and, for email, an AsyncAPI document describing intended delivery events) that defines the operations. |
-| Provider | An implementation of a capability, such as Resend, SMTP, or S3. It can be scaffolded or installed from npm. |
-| Adapter | The provider code that translates the contract into a vendor API. |
+| Piece      | What it is                                                                                                                   |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Capability | A backend job such as `email` or `storage`, defined by a contract.                                                           |
+| Contract   | The OpenAPI document (and, for email, an AsyncAPI document describing intended delivery events) that defines the operations. |
+| Provider   | An implementation of a capability, such as Resend, SMTP, or S3. It can be scaffolded or installed from npm.                  |
+| Adapter    | The provider code that translates the contract into a vendor API.                                                            |
 
 In scaffold mode, `backkit` copies the provider into `backend/<capability>/`. The result is plain source: the provider's implementation, its `package.json` and configuration files, and a `backkit.json` record of what was installed.
 

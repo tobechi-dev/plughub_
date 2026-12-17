@@ -1,17 +1,18 @@
 import { ChevronRight, List } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { cn } from '../lib/cn'
-import { DOC_GROUPS, docs, type DocEntry } from '../lib/docs'
+import { DOC_GROUPS, type DocEntry, docs } from '../lib/docs'
 import type { Heading } from '../lib/markdown'
 import { Link } from '../lib/router'
 
 function DocToc({ headings }: { headings: Heading[] }) {
   const [activeId, setActiveId] = useState(headings[0]?.id ?? '')
-  const key = headings.map((heading) => heading.id).join('|')
+  // Serialize heading IDs so the effect re-runs only when the heading set changes.
+  const headingKey = headings.map((heading) => heading.id).join('|')
 
   useEffect(() => {
-    const elements = headings
-      .map((heading) => document.getElementById(heading.id))
+    const elements = (headingKey ? headingKey.split('|') : [])
+      .map((id) => document.getElementById(id))
       .filter((element): element is HTMLElement => element !== null)
 
     if (elements.length === 0) return
@@ -26,9 +27,7 @@ function DocToc({ headings }: { headings: Heading[] }) {
 
     for (const element of elements) observer.observe(element)
     return () => observer.disconnect()
-    // `key` captures the heading set without depending on a fresh array identity.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
+  }, [headingKey])
 
   if (headings.length === 0) return null
 
@@ -73,7 +72,9 @@ function DocSidebar({ activeSlug }: { activeSlug?: string }) {
       </Link>
       {DOC_GROUPS.map((group) => (
         <div key={group} className="mb-6">
-          <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">{group}</p>
+          <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
+            {group}
+          </p>
           <ul className="space-y-0.5">
             {docs
               .filter((doc) => doc.group === group)

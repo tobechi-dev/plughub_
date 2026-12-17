@@ -1,13 +1,13 @@
 import {
+  type AnchorHTMLAttributes,
   createContext,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
-  type AnchorHTMLAttributes,
-  type MouseEvent as ReactMouseEvent,
-  type ReactNode,
 } from 'react'
 
 interface RouterValue {
@@ -117,7 +117,13 @@ export function Link({ to, onClick, children, target, ...rest }: LinkProps) {
 
     const external = EXTERNAL.test(to) || to.startsWith('mailto:') || to.startsWith('tel:')
     const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
-    if (event.defaultPrevented || external || modified || target === '_blank' || event.button !== 0) {
+    if (
+      event.defaultPrevented ||
+      external ||
+      modified ||
+      target === '_blank' ||
+      event.button !== 0
+    ) {
       return
     }
 

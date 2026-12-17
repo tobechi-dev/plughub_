@@ -37,12 +37,12 @@ Scaffolds one capability into `./backend/<capability>`.
 npx @plughub_/backkit add email --provider resend
 ```
 
-| Flag | Default | What it does |
-| --- | --- | --- |
-| `--provider <id>` | none | Selects the provider. Required when a capability has more than one. |
-| `--force` | off | Copies over an existing target directory. Existing files are not deleted first. |
-| `--no-install` | install on | Skips the dependency install prompt. |
-| `--json` | off | Prints the scaffold result and exits. Skips dependency installation and setup guidance. |
+| Flag              | Default    | What it does                                                                            |
+| ----------------- | ---------- | --------------------------------------------------------------------------------------- |
+| `--provider <id>` | none       | Selects the provider. Required when a capability has more than one.                     |
+| `--force`         | off        | Copies over an existing target directory. Existing files are not deleted first.         |
+| `--no-install`    | install on | Skips the dependency install prompt.                                                    |
+| `--json`          | off        | Prints the scaffold result and exits. Skips dependency installation and setup guidance. |
 
 When the target already exists, `add` stops with an error. Remove `backend/<capability>` or pass `--force` after reviewing what is already there.
 
@@ -62,11 +62,7 @@ When the target already exists, `add` stops with an error. Remove `backend/<capa
     "backend/email/.env",
     "backkit.json"
   ],
-  "dependencies": [
-    "@hono/node-server@^2.1.11",
-    "hono@^4.13.23",
-    "zod@^4.6.7"
-  ]
+  "dependencies": ["@hono/node-server@^2.1.11", "hono@^4.13.23", "zod@^4.6.7"]
 }
 ```
 

@@ -1,13 +1,21 @@
 import { ArrowRight, Search } from 'lucide-react'
-import { Link } from '../lib/router'
-import { usePageMeta } from '../lib/meta'
 import { CopyCommand } from '../components/CopyCommand'
+import { usePageMeta } from '../lib/meta'
+import { Link } from '../lib/router'
 
 const LINKS = [
   { label: 'Documentation', to: '/docs', description: 'Guides for scaffold and library modes' },
-  { label: 'Quickstart', to: '/docs/quickstart', description: 'Scaffold source or install a provider package' },
+  {
+    label: 'Quickstart',
+    to: '/docs/quickstart',
+    description: 'Scaffold source or install a provider package',
+  },
   { label: 'Registry', to: '/registry', description: 'Capabilities, providers, and npm packages' },
-  { label: 'Troubleshooting', to: '/docs/troubleshooting', description: 'Known problems and fixes' },
+  {
+    label: 'Troubleshooting',
+    to: '/docs/troubleshooting',
+    description: 'Known problems and fixes',
+  },
 ]
 
 export function NotFound() {
@@ -22,8 +30,8 @@ export function NotFound() {
         That page is not in the registry.
       </h1>
       <p className="mt-5 max-w-xl text-[15.5px] leading-relaxed text-muted">
-        The URL may be old, mistyped, or pointing at documentation that moved. The pages below are all
-        generated from the current repository.
+        The URL may be old, mistyped, or pointing at documentation that moved. The pages below are
+        all generated from the current repository.
       </p>
 
       <div className="mt-8 flex flex-col gap-3 sm:flex-row">

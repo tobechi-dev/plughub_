@@ -25,10 +25,7 @@ export function statusLabel(status: ManifestStatus): string {
   return status.charAt(0).toUpperCase() + status.slice(1)
 }
 
-export function providerMode(provider: {
-  selfHosted: boolean
-  managed: boolean
-}): string {
+export function providerMode(provider: { selfHosted: boolean; managed: boolean }): string {
   if (provider.selfHosted && provider.managed) return 'Self-hosted or managed'
   if (provider.selfHosted) return 'Self-hosted'
   if (provider.managed) return 'Managed'

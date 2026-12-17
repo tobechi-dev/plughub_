@@ -13,10 +13,10 @@
 
 Adding email or file storage usually means choosing between a backend platform that owns your data path and a pile of integration glue that you have to maintain. Plughub takes a third route. The registry holds known-good provider implementations, and every provider is available through two delivery modes that share the same code and contracts:
 
-| Delivery mode | How you consume it | How you update it |
-| --- | --- | --- |
-| **Scaffold** (code generation) | `npx @plughub_/backkit add <capability>` copies editable TypeScript source, `package.json`, configuration files, and a `backkit.json` record into `./backend/<capability>/`. | A snapshot. There is no upgrade command; remove the directory and scaffold again. |
-| **Library** (npm package) | `npm install @plughub_/provider-<capability>-<provider>` installs the same provider as an npm dependency. Import `createEmailService` or `createStorageService` and `loadConfig` in-process. | Follows `package.json` and your lockfile like any other npm dependency. |
+| Delivery mode                  | How you consume it                                                                                                                                                                           | How you update it                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| **Scaffold** (code generation) | `npx @plughub_/backkit add <capability>` copies editable TypeScript source, `package.json`, configuration files, and a `backkit.json` record into `./backend/<capability>/`.                 | A snapshot. There is no upgrade command; remove the directory and scaffold again. |
+| **Library** (npm package)      | `npm install @plughub_/provider-<capability>-<provider>` installs the same provider as an npm dependency. Import `createEmailService` or `createStorageService` and `loadConfig` in-process. | Follows `package.json` and your lockfile like any other npm dependency.           |
 
 In scaffold mode, email can run as an HTTP service or be imported in-process; storage is in-process only. Library packages are imported in-process. `loadConfig()` reads `process.env` and does not load a `.env` file automatically, so provide environment variables through your runtime or framework (for example `node --env-file=.env app.js`) or pass a config object directly.
 
@@ -72,10 +72,10 @@ Library installs create no `backend/` directory. `loadConfig()` validates the pr
 
 ## Available capabilities
 
-| Capability | Version | Status | Providers | How it integrates |
-| :--------- | :------ | :----- | :-------- | :----------------- |
-| **Email** | 0.1.0 | experimental | `resend`, `smtp` | Scaffold: HTTP service or in-process. Library: in-process packages `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`. |
-| **Storage** | 0.1.0 | experimental | `s3` | In-process only, as scaffolded source or `@plughub_/provider-storage-s3`. No HTTP server yet. |
+| Capability  | Version | Status       | Providers        | How it integrates                                                                                                                      |
+| :---------- | :------ | :----------- | :--------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
+| **Email**   | 0.1.0   | experimental | `resend`, `smtp` | Scaffold: HTTP service or in-process. Library: in-process packages `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`. |
+| **Storage** | 0.1.0   | experimental | `s3`             | In-process only, as scaffolded source or `@plughub_/provider-storage-s3`. No HTTP server yet.                                          |
 
 Everything in the registry is currently `experimental`, which means a contract can change between minor versions. Provider packages on npm are experimental too, and their published versions are tracked independently of capability manifest versions. For scaffolds there is no upgrade command: a scaffold is a snapshot, and updating means removing the generated directory and scaffolding again. For library installs, pin the package version in `package.json` and update deliberately.
 
