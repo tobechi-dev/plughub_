@@ -6,8 +6,7 @@ export interface ValidationIssue {
 }
 
 export type ValidationResult =
-  | { ok: true; manifest: Manifest }
-  | { ok: false; issues: ValidationIssue[] }
+  { ok: true; manifest: Manifest } | { ok: false; issues: ValidationIssue[] }
 
 export function validateManifest(data: unknown): ValidationResult {
   const result = ManifestSchema.safeParse(data)
