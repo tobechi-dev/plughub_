@@ -5,9 +5,17 @@ export interface ValidationIssue {
   message: string
 }
 
-export type ValidationResult =
-  | { ok: true; manifest: Manifest }
-  | { ok: false; issues: ValidationIssue[] }
+export interface ValidationSuccess {
+  ok: true
+  manifest: Manifest
+}
+
+export interface ValidationFailure {
+  ok: false
+  issues: ValidationIssue[]
+}
+
+export type ValidationResult = ValidationSuccess | ValidationFailure
 
 export function validateManifest(data: unknown): ValidationResult {
   const result = ManifestSchema.safeParse(data)
