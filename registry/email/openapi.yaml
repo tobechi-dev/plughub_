@@ -42,13 +42,31 @@ paths:
               schema:
                 $ref: "./schemas.yaml#/$defs/SendEmailResult"
         "400":
-          description: Invalid request
+          description: Invalid JSON or email input
+          content:
+            application/json:
+              schema:
+                $ref: "./schemas.yaml#/$defs/Error"
+        "408":
+          description: Email request was aborted
           content:
             application/json:
               schema:
                 $ref: "./schemas.yaml#/$defs/Error"
         "500":
-          description: Provider error
+          description: Unexpected provider error
+          content:
+            application/json:
+              schema:
+                $ref: "./schemas.yaml#/$defs/Error"
+        "502":
+          description: Provider rejected the request or is temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "./schemas.yaml#/$defs/Error"
+        "504":
+          description: Provider request timed out
           content:
             application/json:
               schema:

@@ -33,6 +33,7 @@ const validConfig = {
   user: 'user',
   password: 'password',
   secure: false,
+  timeoutMs: 1000,
 }
 
 const attachmentContent = Buffer.from('hello attachment').toString('base64')
@@ -66,7 +67,7 @@ describe('createNodemailerTransport', () => {
     state.closeCount = 0
   })
 
-  it('resolves config, passes TLS options, and maps fields with base64 attachments', async () => {
+  it('resolves config, passes TLS/timeout options, and maps fields with base64 attachments', async () => {
     const transport = createNodemailerTransport({
       ...validConfig,
       secure: true,
@@ -82,6 +83,9 @@ describe('createNodemailerTransport', () => {
       port: 2525,
       secure: true,
       requireTLS: true,
+      connectionTimeout: 1000,
+      greetingTimeout: 1000,
+      socketTimeout: 1000,
       auth: { user: 'user', pass: 'password' },
     })
     expect(state.sendMailCalls).toHaveLength(1)
@@ -117,6 +121,15 @@ describe('createNodemailerTransport', () => {
     expect(() =>
       createNodemailerTransport({ ...validConfig, secure: 'maybe' as unknown as boolean }),
     ).toThrowError(/SMTP_SECURE/)
+    expect(() => createNodemailerTransport({ ...validConfig, timeoutMs: 0 })).toThrowError(
+      /SMTP_TIMEOUT_MS/,
+    )
+    expect(() => createNodemailerTransport({ ...validConfig, maxRetries: 6 })).toThrowError(
+      /SMTP_MAX_RETRIES/,
+    )
+    expect(() => createNodemailerTransport({ ...validConfig, retryBaseDelayMs: -1 })).toThrowError(
+      /SMTP_RETRY_BASE_DELAY_MS/,
+    )
     expect(state.createOptions).toHaveLength(0)
   })
 
@@ -131,20 +144,67 @@ describe('createNodemailerTransport', () => {
     }
   })
 
-  it('classifies authentication failures as sanitized provider rejections', async () => {
+  it('classifies authentication failures as sanitized rejections without retrying', async () => {
     state.sendImpl = async () => {
       throw Object.assign(new Error('535 Authentication failed: provider-secret-detail'), {
         code: 'EAUTH',
         responseCode: 535,
       })
     }
-    const transport = createNodemailerTransport(validConfig)
+    const transport = createNodemailerTransport({
+      ...validConfig,
+      maxRetries: 2,
+      retryBaseDelayMs: 0,
+    })
     const error = await transport.send(mail).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(EmailError)
     expect((error as EmailError).code).toBe('provider_rejected')
+    expect((error as EmailError).retryable).toBe(false)
     expect((error as EmailError).providerStatus).toBe(535)
     expect((error as EmailError).message).not.toContain('provider-secret-detail')
     expect(state.sendMailCalls).toHaveLength(1)
+    expect(state.createOptions).toHaveLength(1)
+  })
+
+  it('retries transient SMTP failures up to maxRetries', async () => {
+    let attempt = 0
+    state.sendImpl = async () => {
+      attempt += 1
+      if (attempt === 1) {
+        throw Object.assign(new Error('450 temporary failure'), { responseCode: 450 })
+      }
+      return { messageId: '<msg-after-retry@test.local>' }
+    }
+    const transport = createNodemailerTransport({
+      ...validConfig,
+      maxRetries: 1,
+      retryBaseDelayMs: 0,
+    })
+
+    const result = await transport.send(mail)
+
+    expect(result.id).toBe('<msg-after-retry@test.local>')
+    expect(state.sendMailCalls).toHaveLength(2)
+    expect(state.createOptions).toHaveLength(2)
+  })
+
+  it('stops after maxRetries on transient failures', async () => {
+    state.sendImpl = async () => {
+      throw Object.assign(new Error('450 temporary failure'), { responseCode: 450 })
+    }
+    const transport = createNodemailerTransport({
+      ...validConfig,
+      maxRetries: 1,
+      retryBaseDelayMs: 0,
+    })
+
+    const error = await transport.send(mail).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(EmailError)
+    expect((error as EmailError).code).toBe('provider_unavailable')
+    expect((error as EmailError).retryable).toBe(true)
+    expect((error as EmailError).providerStatus).toBe(450)
+    expect(state.sendMailCalls).toHaveLength(2)
   })
 
   it('classifies permanent recipient rejection and temporary/network failures', async () => {
@@ -185,5 +245,52 @@ describe('createNodemailerTransport', () => {
     const other = await otherTransport.send(mail).catch((e: unknown) => e)
     expect(other).toBeInstanceOf(EmailError)
     expect((other as EmailError).code).toBe('provider_error')
+  })
+
+  it('times out a hung sendMail and closes the transporter', async () => {
+    state.sendImpl = () => new Promise(() => {})
+    const transport = createNodemailerTransport({
+      ...validConfig,
+      timeoutMs: 25,
+      maxRetries: 0,
+    })
+    const started = Date.now()
+
+    const error = await transport.send(mail).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(EmailError)
+    expect((error as EmailError).code).toBe('provider_timeout')
+    expect((error as EmailError).retryable).toBe(true)
+    expect(Date.now() - started).toBeLessThan(1000)
+    expect(state.closeCount).toBeGreaterThanOrEqual(1)
+  })
+
+  it('rejects pre-aborted requests without sending', async () => {
+    const transport = createNodemailerTransport(validConfig)
+    const controller = new AbortController()
+    controller.abort()
+
+    const error = await transport.send(mail, { signal: controller.signal }).catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(EmailError)
+    expect((error as EmailError).code).toBe('aborted')
+    expect(state.sendMailCalls).toHaveLength(0)
+    expect(state.createOptions).toHaveLength(0)
+  })
+
+  it('aborts an in-flight send and closes the transporter', async () => {
+    state.sendImpl = () => new Promise(() => {})
+    const transport = createNodemailerTransport(validConfig)
+    const controller = new AbortController()
+    const started = Date.now()
+    const pending = transport.send(mail, { signal: controller.signal })
+    setTimeout(() => controller.abort(), 10)
+
+    const error = await pending.catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(EmailError)
+    expect((error as EmailError).code).toBe('aborted')
+    expect(Date.now() - started).toBeLessThan(1000)
+    expect(state.closeCount).toBeGreaterThanOrEqual(1)
   })
 })

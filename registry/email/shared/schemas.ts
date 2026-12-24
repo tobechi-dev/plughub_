@@ -232,3 +232,9 @@ export type EmailStatus = z.infer<typeof EmailStatusSchema>
 export type SendEmailInput = z.infer<typeof SendEmailInputSchema>
 export type SendEmailResult = z.infer<typeof SendEmailResultSchema>
 export type EmailRecord = z.infer<typeof EmailRecordSchema>
+
+export interface SendEmailOptions {
+  signal?: AbortSignal
+}
+
+export type SendEmailOptionsInput = SendEmailOptions | AbortSignal

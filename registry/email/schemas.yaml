@@ -127,5 +127,6 @@ $defs:
         properties:
           code:
             type: string
+            description: Machine-readable error code such as invalid_request, provider_rejected, provider_unavailable, provider_timeout, aborted, or provider_error
           message:
             type: string

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createEmailService } from '../src/index.js'
+import { createEmailService, EmailError } from '../src/index.js'
 import { FakeSmtpServer } from './helpers/fake-smtp.js'
 
 function decodeBase64MimeParts(raw: string): Buffer[] {
@@ -73,5 +73,38 @@ describe('SMTP wire-level attachment encoding', () => {
     expect(
       decodedParts.some((part) => part.equals(Buffer.from(textBytes.toString('base64')))),
     ).toBe(false)
+  })
+
+  it('fails within the configured timeout when the SMTP server never greets', async () => {
+    const silentServer = new FakeSmtpServer({ silent: true })
+    await silentServer.start()
+    try {
+      const email = createEmailService({
+        host: '127.0.0.1',
+        port: silentServer.port,
+        user: 'audit-user',
+        password: 'audit-password',
+        secure: false,
+        timeoutMs: 100,
+        maxRetries: 0,
+      })
+
+      const started = Date.now()
+      const error = await email
+        .sendEmail({
+          from: { address: 'sender@example.com' },
+          to: [{ address: 'recipient@example.com' }],
+          subject: 'Timeout test',
+          text: 'Hello',
+        })
+        .catch((e: unknown) => e)
+
+      expect(error).toBeInstanceOf(EmailError)
+      expect((error as EmailError).code).toBe('provider_timeout')
+      expect((error as EmailError).retryable).toBe(true)
+      expect(Date.now() - started).toBeLessThan(2000)
+    } finally {
+      await silentServer.close()
+    }
   })
 })

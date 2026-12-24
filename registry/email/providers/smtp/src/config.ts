@@ -10,6 +10,10 @@ import {
   trimmedRequiredString,
 } from './config-utils.js'
 import { EmailError } from './errors.js'
+import { DEFAULT_RETRY_BASE_DELAY_MS, DEFAULT_TIMEOUT_MS } from './reliability.js'
+
+/** SMTP sends are non-idempotent; retries are opt-in. */
+export const DEFAULT_SMTP_MAX_RETRIES = 0
 
 export interface SmtpConfig {
   host: string
@@ -21,6 +25,12 @@ export interface SmtpConfig {
   secure?: boolean
   /** Require STARTTLS when not using implicit TLS. Defaults to false. */
   requireTLS?: boolean
+  /** Connection, greeting, and socket timeout in milliseconds. Defaults to 10000. */
+  timeoutMs?: number
+  /** Maximum retry attempts for transient failures. Defaults to 0. */
+  maxRetries?: number
+  /** Base retry backoff in milliseconds. Defaults to 200. */
+  retryBaseDelayMs?: number
 }
 
 export interface ResolvedSmtpConfig {
@@ -30,6 +40,9 @@ export interface ResolvedSmtpConfig {
   password: string
   secure: boolean
   requireTLS: boolean
+  timeoutMs: number
+  maxRetries: number
+  retryBaseDelayMs: number
 }
 
 export const SmtpConfigSchema = z.object({
@@ -39,6 +52,9 @@ export const SmtpConfigSchema = z.object({
   password: secretRequiredString(4096),
   secure: booleanFromUnknown(false),
   requireTLS: optionalBooleanFromUnknown(),
+  timeoutMs: boundedInteger({ min: 1, max: 300_000 }),
+  maxRetries: boundedInteger({ min: 0, max: 5 }),
+  retryBaseDelayMs: boundedInteger({ min: 0, max: 60_000 }),
 })
 
 const LABELS: Record<string, string> = {
@@ -48,6 +64,9 @@ const LABELS: Record<string, string> = {
   password: 'SMTP_PASSWORD',
   secure: 'SMTP_SECURE',
   requireTLS: 'SMTP_REQUIRE_TLS',
+  timeoutMs: 'SMTP_TIMEOUT_MS',
+  maxRetries: 'SMTP_MAX_RETRIES',
+  retryBaseDelayMs: 'SMTP_RETRY_BASE_DELAY_MS',
 }
 
 function parseWithLabels(input: unknown): SmtpConfig {
@@ -68,6 +87,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SmtpConfig {
     password: env.SMTP_PASSWORD,
     secure: env.SMTP_SECURE,
     requireTLS: env.SMTP_REQUIRE_TLS,
+    timeoutMs: env.SMTP_TIMEOUT_MS,
+    maxRetries: env.SMTP_MAX_RETRIES,
+    retryBaseDelayMs: env.SMTP_RETRY_BASE_DELAY_MS,
   })
 }
 
@@ -80,5 +102,8 @@ export function resolveSmtpConfig(config: SmtpConfig): ResolvedSmtpConfig {
     password: parsed.password,
     secure: parsed.secure ?? false,
     requireTLS: parsed.requireTLS ?? false,
+    timeoutMs: parsed.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    maxRetries: parsed.maxRetries ?? DEFAULT_SMTP_MAX_RETRIES,
+    retryBaseDelayMs: parsed.retryBaseDelayMs ?? DEFAULT_RETRY_BASE_DELAY_MS,
   }
 }

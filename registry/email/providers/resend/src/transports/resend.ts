@@ -1,80 +1,174 @@
-import { type ResendConfig, resolveResendConfig } from '../config.js'
+import { randomUUID } from 'node:crypto'
+import { type ResendConfig, type ResolvedResendConfig, resolveResendConfig } from '../config.js'
 import { EmailError } from '../errors.js'
-import type { OutgoingMail, Transport } from '../transport.js'
+import {
+  createRequestSignal,
+  isRetryableHttpStatus,
+  parseRetryAfter,
+  runWithRetries,
+} from '../reliability.js'
+import type { OutgoingMail, Transport, TransportSendOptions } from '../transport.js'
 
 const RESEND_API_URL = 'https://api.resend.com/emails'
+
+function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false
+    const cleanup = (): void => {
+      signal.removeEventListener('abort', onAbort)
+    }
+    const onAbort = (): void => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(signal.reason ?? new Error('Aborted'))
+    }
+    if (signal.aborted) {
+      onAbort()
+      void promise.catch(() => undefined)
+      return
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        resolve(value)
+      },
+      (error: unknown) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        reject(error)
+      },
+    )
+  })
+}
 
 export function createResendTransport(config: ResendConfig): Transport {
   const resolved = resolveResendConfig(config)
   return {
-    async send(mail: OutgoingMail): Promise<{ id: string }> {
+    async send(mail: OutgoingMail, options: TransportSendOptions = {}): Promise<{ id: string }> {
       const payload = buildResendPayload(mail)
+      const idempotencyKey = options.idempotencyKey ?? randomUUID()
 
-      let response: Response
-      try {
-        response = await fetch(RESEND_API_URL, {
+      return runWithRetries(async () => sendAttempt(resolved, payload, idempotencyKey, options), {
+        maxRetries: resolved.maxRetries,
+        retryBaseDelayMs: resolved.retryBaseDelayMs,
+        signal: options.signal,
+      })
+    },
+  }
+}
+
+async function sendAttempt(
+  config: ResolvedResendConfig,
+  payload: Record<string, unknown>,
+  idempotencyKey: string,
+  options: TransportSendOptions,
+): Promise<{ id: string }> {
+  const requestSignal = createRequestSignal(options.signal, config.timeoutMs)
+  try {
+    let response: Response
+    try {
+      response = await raceWithSignal(
+        fetch(RESEND_API_URL, {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${resolved.apiKey}`,
+            Authorization: `Bearer ${config.apiKey}`,
             'Content-Type': 'application/json',
+            'Idempotency-Key': idempotencyKey,
           },
           body: JSON.stringify(payload),
-        })
-      } catch (error) {
-        throw new EmailError('Resend request failed due to a network error', {
-          code: 'provider_unavailable',
+          signal: requestSignal.signal,
+        }),
+        requestSignal.signal,
+      )
+    } catch (error) {
+      if (requestSignal.didTimeout()) {
+        throw new EmailError('Resend request timed out', {
+          code: 'provider_timeout',
+          retryable: true,
           cause: error,
         })
       }
-
-      if (!response.ok) {
-        await response.body?.cancel().catch(() => undefined)
-        const code =
-          response.status >= 400 &&
-          response.status < 500 &&
-          response.status !== 408 &&
-          response.status !== 429
-            ? 'provider_rejected'
-            : 'provider_unavailable'
-        throw new EmailError(`Resend API request failed with status ${response.status}`, {
-          code,
-          providerStatus: response.status,
-        })
-      }
-
-      let rawBody: string
-      try {
-        rawBody = await response.text()
-      } catch (error) {
-        throw new EmailError('Resend returned an unreadable response', {
-          code: 'provider_invalid_response',
+      if (requestSignal.didAbort() || options.signal?.aborted) {
+        throw new EmailError('Email request was aborted', {
+          code: 'aborted',
           cause: error,
         })
       }
+      throw new EmailError('Resend request failed due to a network error', {
+        code: 'provider_unavailable',
+        retryable: true,
+        cause: error,
+      })
+    }
 
-      let parsed: unknown
-      try {
-        parsed = JSON.parse(rawBody)
-      } catch (error) {
-        throw new EmailError('Resend returned an invalid JSON response', {
-          code: 'provider_invalid_response',
+    if (!response.ok) {
+      const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'))
+      await response.body?.cancel().catch(() => undefined)
+      const retryable = isRetryableHttpStatus(response.status)
+      const code =
+        !retryable && response.status >= 400 && response.status < 500
+          ? 'provider_rejected'
+          : 'provider_unavailable'
+      throw new EmailError(`Resend API request failed with status ${response.status}`, {
+        code,
+        retryable,
+        providerStatus: response.status,
+        retryAfterMs,
+      })
+    }
+
+    let rawBody: string
+    try {
+      rawBody = await raceWithSignal(response.text(), requestSignal.signal)
+    } catch (error) {
+      if (requestSignal.didTimeout()) {
+        throw new EmailError('Resend request timed out', {
+          code: 'provider_timeout',
+          retryable: true,
           cause: error,
         })
       }
-
-      const id =
-        typeof parsed === 'object' &&
-        parsed !== null &&
-        typeof (parsed as { id?: unknown }).id === 'string'
-          ? (parsed as { id: string }).id
-          : undefined
-      if (id === undefined || id.trim() === '') {
-        throw new EmailError('Resend returned an invalid message id', {
-          code: 'provider_invalid_response',
+      if (requestSignal.didAbort() || options.signal?.aborted) {
+        throw new EmailError('Email request was aborted', {
+          code: 'aborted',
+          cause: error,
         })
       }
-      return { id: id.trim() }
-    },
+      throw new EmailError('Resend returned an unreadable response', {
+        code: 'provider_invalid_response',
+        cause: error,
+      })
+    }
+
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(rawBody)
+    } catch (error) {
+      throw new EmailError('Resend returned an invalid JSON response', {
+        code: 'provider_invalid_response',
+        cause: error,
+      })
+    }
+
+    const id =
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      typeof (parsed as { id?: unknown }).id === 'string'
+        ? (parsed as { id: string }).id
+        : undefined
+    if (id === undefined || id.trim() === '') {
+      throw new EmailError('Resend returned an invalid message id', {
+        code: 'provider_invalid_response',
+      })
+    }
+    return { id: id.trim() }
+  } finally {
+    requestSignal.cleanup()
   }
 }
 

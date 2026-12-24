@@ -33,6 +33,26 @@ config:
     required: false
     description: Use TLS on connect.
     default: false
+  SMTP_REQUIRE_TLS:
+    type: boolean
+    required: false
+    description: Require STARTTLS when not using implicit TLS.
+    default: false
+  SMTP_TIMEOUT_MS:
+    type: number
+    required: false
+    description: Connection, greeting, socket, and per-attempt timeout in milliseconds (1-300000).
+    default: 10000
+  SMTP_MAX_RETRIES:
+    type: number
+    required: false
+    description: Maximum retry attempts for transient failures (0-5).
+    default: 0
+  SMTP_RETRY_BASE_DELAY_MS:
+    type: number
+    required: false
+    description: Base retry backoff in milliseconds (0-60000).
+    default: 200
 deploy:
   type: process
   notes: |
