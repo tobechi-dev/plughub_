@@ -102,9 +102,9 @@ const email = createEmailService(loadConfig())
 npx @plughub_/backkit add storage
 ```
 
-Storage has one provider, S3, so the CLI selects it. S3 ships without an `.env.example`, so nothing is copied for you: create `backend/storage/.env` and set `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY` yourself. Point them at any S3-compatible service, including MinIO or Cloudflare R2. `S3_ENDPOINT` must include the scheme, the provider validates it as a URL, and `S3_REGION` defaults to `us-east-1` when omitted.
+Storage has one provider, S3, so the CLI selects it. The scaffold copies `.env.example` to `backend/storage/.env`; edit that file and set `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`. Point them at any S3-compatible service, including MinIO or Cloudflare R2. `S3_ENDPOINT` must include the scheme, the provider validates it as a URL, and `S3_REGION` defaults to `us-east-1` when omitted.
 
-Storage is in-process only right now. Import the generated service and let it read the environment:
+Storage is in-process only right now: the generated package has no `dev` or `start` script. Import the generated service and let it read the environment (`loadConfig()` does not read `.env` automatically; use `node --env-file=backend/storage/.env` or your runtime's env loader):
 
 ```ts
 import { createStorageService, loadConfig } from './backend/storage/src/index.js'

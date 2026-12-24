@@ -132,7 +132,7 @@ async function runInit(): Promise<void> {
       for (const target of targetsWithDeps) {
         p.log.step(`Installing dependencies in ${target.targetDir}...`)
         try {
-          await installDependencies(pm, target.targetDir, target.dependencies)
+          await installDependencies(pm, target.targetDir)
         } catch (error) {
           p.log.error(`Failed to install dependencies: ${String(error)}`)
           installFailed = true

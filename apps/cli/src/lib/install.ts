@@ -2,15 +2,9 @@ import { spawn } from 'node:child_process'
 import { spinner } from '@clack/prompts'
 import type { PackageManager } from './pm.js'
 
-export function installDependencies(
-  pm: PackageManager,
-  cwd: string,
-  dependencies: string[],
-): Promise<void> {
+export function installDependencies(pm: PackageManager, cwd: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (dependencies.length === 0) return resolve()
-
-    const args = pm === 'npm' ? ['install', ...dependencies] : ['add', ...dependencies]
+    const args = ['install']
 
     // Fix for Windows .cmd resolution without using shell: true
     const command = process.platform === 'win32' ? `${pm}.cmd` : pm

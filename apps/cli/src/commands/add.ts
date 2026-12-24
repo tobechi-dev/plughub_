@@ -2,6 +2,7 @@ import { join, resolve } from 'node:path'
 import { confirm, isCancel } from '@clack/prompts'
 import type { ProviderManifest } from '@plughub_/core'
 import type { Command } from 'commander'
+import { formatSetupGuidance } from '../lib/guidance.js'
 import { installDependencies } from '../lib/install.js'
 import { detectPackageManager } from '../lib/pm.js'
 import { type CapabilitySummary, findRegistryRoot, loadCapabilities } from '../lib/registry.js'
@@ -67,12 +68,11 @@ async function runAdd(capabilityId: string, options: AddOptions): Promise<void> 
     return
   }
 
+  const pm = await detectPackageManager(process.cwd())
   let didInstall = false
 
   // Auto-install logic with interactive prompt
   if (options.install !== false && result.dependencies.length > 0) {
-    const pm = await detectPackageManager(process.cwd())
-
     // Add a newline for breathing room before the prompt
     process.stdout.write('\n')
 
@@ -90,7 +90,7 @@ async function runAdd(capabilityId: string, options: AddOptions): Promise<void> 
       // Add a newline so the spinner starts cleanly
       process.stdout.write('\n')
       try {
-        await installDependencies(pm, result.targetDir, result.dependencies)
+        await installDependencies(pm, result.targetDir)
         didInstall = true
       } catch (error) {
         process.stderr.write(`\n⚠️ Failed to auto-install dependencies: ${String(error)}\n`)
@@ -99,7 +99,15 @@ async function runAdd(capabilityId: string, options: AddOptions): Promise<void> 
     }
   }
 
-  printSuccess(capability, provider, result, didInstall)
+  process.stdout.write(
+    formatSetupGuidance({
+      capability,
+      provider,
+      result,
+      didInstall,
+      packageManager: pm,
+    }),
+  )
 }
 
 function pickProvider(capability: CapabilitySummary, requestedId?: string): ProviderManifest {
@@ -130,45 +138,4 @@ function fail(message: string, hint?: string): never {
   process.stderr.write(`\nerror: ${message}\n`)
   if (hint) process.stderr.write(`${hint}\n\n`)
   process.exit(1)
-}
-
-function printSuccess(
-  capability: CapabilitySummary,
-  provider: ProviderManifest,
-  result: ScaffoldResult,
-  didInstall: boolean,
-): void {
-  const relativeTarget = result.targetDir.replace(`${process.cwd()}/`, './')
-  const configEntries = Object.entries(provider.config)
-
-  // Spacious header
-  process.stdout.write(
-    `\n\n✨ Added ${capability.manifest.id} (${provider.id}) to ${relativeTarget}\n`,
-  )
-  process.stdout.write(`────────────────────────────────────────────────────────\n\n`)
-
-  let step = 1
-
-  if (!didInstall && result.dependencies.length > 0) {
-    process.stdout.write(`  ${step}. Install dependencies in your project:\n\n`)
-    process.stdout.write(`       pnpm add ${result.dependencies.join(' ')}\n\n`)
-    step++
-  }
-
-  if (configEntries.length > 0) {
-    process.stdout.write(
-      `  ${step}. Set required environment variables in ${relativeTarget}/.env:\n\n`,
-    )
-    for (const [key, field] of configEntries) {
-      const tags: string[] = [field.type]
-      if (field.type === 'string' && field.secret) tags.push('secret')
-      if (field.required === false) tags.push('optional')
-      process.stdout.write(`       ${key.padEnd(20)} ${tags.join(', ')}\n`)
-    }
-    process.stdout.write('\n')
-    step++
-  }
-
-  process.stdout.write(`  ${step}. Start the provider:\n\n`)
-  process.stdout.write(`       cd ${relativeTarget} && pnpm dev\n\n`)
 }

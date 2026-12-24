@@ -8,6 +8,7 @@ export async function detectPackageManager(dir: string): Promise<PackageManager>
     { pm: 'pnpm', file: 'pnpm-lock.yaml' },
     { pm: 'yarn', file: 'yarn.lock' },
     { pm: 'bun', file: 'bun.lockb' },
+    { pm: 'bun', file: 'bun.lock' },
     { pm: 'npm', file: 'package-lock.json' },
   ]
 
@@ -21,4 +22,17 @@ export async function detectPackageManager(dir: string): Promise<PackageManager>
   }
 
   return 'npm' // Fallback
+}
+
+export function runScriptCommand(pm: PackageManager, script: string): string {
+  switch (pm) {
+    case 'npm':
+      return `npm run ${script}`
+    case 'bun':
+      return `bun run ${script}`
+    case 'yarn':
+      return `yarn ${script}`
+    default:
+      return `pnpm ${script}`
+  }
 }

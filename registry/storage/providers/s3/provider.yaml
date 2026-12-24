@@ -28,3 +28,9 @@ config:
     required: false
     description: Region name.
     default: us-east-1
+deploy:
+  type: none
+  notes: |
+    In-process library only. It does not start an HTTP server and has no dev or
+    start script; import createStorageService and loadConfig from the package or
+    generated source.

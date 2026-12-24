@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import type { CapabilityManifest, ProviderManifest } from '@plughub_/core'
 
@@ -10,10 +10,12 @@ const EXCLUDED_NAMES = new Set([
   '.git',
   'core',
   '.env',
+  '.env.bak',
   'pnpm-lock.yaml',
   'package-lock.json',
   'yarn.lock',
   'bun.lockb',
+  'bun.lock',
   '.DS_Store',
 ])
 
@@ -59,8 +61,17 @@ export async function scaffoldProvider(options: ScaffoldOptions): Promise<Scaffo
 
   if ((await pathExists(envExamplePath)) && !(await pathExists(envPath))) {
     await copyFile(envExamplePath, envPath)
+    await chmod(envPath, 0o600).catch(() => undefined)
     filesCopied.push(relative(process.cwd(), envPath))
   }
+
+  await writeGeneratedPackageJson({
+    targetDir,
+    capability,
+    provider,
+    filesCopied,
+  })
+  await writeSmokeTest({ targetDir, capability, provider, filesCopied })
 
   const dependencies = await readProviderDependencies(providerDir)
 
@@ -71,8 +82,9 @@ export async function scaffoldProvider(options: ScaffoldOptions): Promise<Scaffo
     providerVersion: provider.version,
     installedAt: new Date().toISOString(),
   }
-  await writeFile(join(targetDir, 'backkit.json'), `${JSON.stringify(backkitJson, null, 2)}\n`)
-  filesCopied.push('backkit.json')
+  const metaPath = join(targetDir, 'backkit.json')
+  await writeFile(metaPath, `${JSON.stringify(backkitJson, null, 2)}\n`)
+  filesCopied.push(relative(process.cwd(), metaPath))
 
   return { targetDir, filesCopied, dependencies }
 }
@@ -121,4 +133,107 @@ async function readProviderDependencies(providerDir: string): Promise<string[]> 
   } catch {
     return []
   }
+}
+
+async function writeGeneratedPackageJson(options: {
+  targetDir: string
+  capability: CapabilityManifest
+  provider: ProviderManifest
+  filesCopied: string[]
+}): Promise<void> {
+  const { targetDir, capability, provider, filesCopied } = options
+  const packagePath = join(targetDir, 'package.json')
+  let pkg: Record<string, unknown>
+  try {
+    pkg = JSON.parse(await readFile(packagePath, 'utf8')) as Record<string, unknown>
+  } catch {
+    pkg = { type: 'module' }
+  }
+
+  pkg.name = `plughub-backend-${capability.id}-${provider.id}`
+  pkg.version = provider.version
+  pkg.private = true
+  delete pkg.publishConfig
+  delete pkg.repository
+  delete pkg.homepage
+  delete pkg.bugs
+  delete pkg.exports
+  delete pkg.files
+
+  await writeFile(packagePath, `${JSON.stringify(pkg, null, 2)}\n`)
+  filesCopied.push(relative(process.cwd(), packagePath))
+}
+
+async function writeSmokeTest(options: {
+  targetDir: string
+  capability: CapabilityManifest
+  provider: ProviderManifest
+  filesCopied: string[]
+}): Promise<void> {
+  const { targetDir, capability, provider, filesCopied } = options
+  const testsDir = join(targetDir, 'tests')
+  await mkdir(testsDir, { recursive: true })
+  const testPath = join(testsDir, 'smoke.test.ts')
+
+  let content: string
+  if (capability.id === 'email') {
+    const invalidConfig =
+      provider.id === 'smtp' ? `{ host: '', port: 0, user: '', password: '' }` : `{ apiKey: '' }`
+    content = `import { describe, expect, it } from 'vitest'
+import { createEmailService, EmailError, SendEmailInputSchema } from '../src/index.js'
+
+describe('generated ${capability.id} provider (${provider.id})', () => {
+  it('validates email input before sending', () => {
+    const valid = {
+      from: { address: 'sender@example.com' },
+      to: [{ address: 'recipient@example.com' }],
+      subject: 'Hello',
+      text: 'Hello from the generated provider.',
+    }
+    expect(SendEmailInputSchema.safeParse(valid).success).toBe(true)
+    expect(
+      SendEmailInputSchema.safeParse({
+        ...valid,
+        subject: 'Hello\\r\\nBcc: injected@example.com',
+      }).success,
+    ).toBe(false)
+  })
+
+  it('rejects invalid configuration at construction', () => {
+    expect(() => createEmailService(${invalidConfig})).toThrow(EmailError)
+  })
+})
+`
+  } else if (capability.id === 'storage') {
+    content = `import { describe, expect, it } from 'vitest'
+import { createStorageService } from '../src/index.js'
+
+describe('generated ${capability.id} provider (${provider.id})', () => {
+  it('creates an in-process storage service', () => {
+    const storage = createStorageService({
+      endpoint: 'http://127.0.0.1:9000',
+      accessKeyId: 'test-key',
+      secretAccessKey: 'test-secret',
+      region: 'us-east-1',
+    })
+    expect(typeof storage.uploadFile).toBe('function')
+    expect(typeof storage.getDownloadUrl).toBe('function')
+    expect(typeof storage.deleteFile).toBe('function')
+  })
+})
+`
+  } else {
+    content = `import { describe, expect, it } from 'vitest'
+
+describe('generated ${capability.id} provider (${provider.id})', () => {
+  it('loads the generated provider entry point', async () => {
+    const module = await import('../src/index.js')
+    expect(module).toBeDefined()
+  })
+})
+`
+  }
+
+  await writeFile(testPath, content)
+  filesCopied.push(relative(process.cwd(), testPath))
 }

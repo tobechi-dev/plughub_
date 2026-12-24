@@ -149,7 +149,7 @@ S3_ENDPOINT=http://localhost:9000
 
 The S3 provider validates the endpoint, access key, and secret before it creates a client. Check that the bucket exists and that the credentials have permission for the operation you are calling.
 
-The S3 provider ships no `.env.example`, so a scaffold does not create `backend/storage/.env`. Create it yourself, or export the same variables in the shell that starts your app:
+A scaffold copies `.env.example` to `backend/storage/.env`, so edit that file or export the same variables in the shell that starts your app:
 
 ```dotenv
 S3_ENDPOINT=http://localhost:9000
