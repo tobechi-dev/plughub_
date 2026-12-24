@@ -21,7 +21,7 @@ $defs:
         type: string
       content:
         type: string
-        description: Base64-encoded file content
+        description: Base64-encoded file content; providers must decode it exactly once
       contentId:
         type: string
         description: Optional CID for inline attachments

@@ -26,6 +26,7 @@ export function createNodemailerTransport(config: SmtpConfig): Transport {
           filename: a.filename,
           contentType: a.contentType,
           content: a.content,
+          encoding: 'base64',
           cid: a.cid,
         })),
       })
