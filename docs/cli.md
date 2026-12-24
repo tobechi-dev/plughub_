@@ -117,11 +117,12 @@ Dependency install failures are reported but do not fail the scaffold. The gener
 
 Every scaffold writes:
 
-- the provider source, `package.json`, configuration, and — when the provider ships them — its README and changelog
-- `.env`, copied from `.env.example` only when the provider includes that file and `.env` does not already exist
+- the provider source, `package.json`, self-contained `tsconfig.json`, per-provider `README.md`, `.env.example`, and `CHANGELOG.md`
+- a private local `package.json` (`private: true`, local name, version matching the provider manifest, no publish metadata) and a runnable `tests/smoke.test.ts`
+- `.env`, copied from `.env.example` when `.env` does not already exist
 - `backkit.json`, recording the capability, provider, versions, and install time
 
-Email ships `.env.example`, a README, and a changelog, so those appear in `backend/email/`. The S3 storage provider ships no `.env.example` and no README (it does include a changelog and package metadata), so `backend/storage/` has no `.env` until you create one.
+Both email providers and the S3 storage provider ship `.env.example`, a README, and a changelog, so those appear in `backend/<capability>/`. Email scaffolds include `dev` and `start` scripts and (for SMTP) a `docker-compose.yml` for Mailpit. S3 is library-only: its generated package has `build`, `typecheck`, and `test` scripts but no `dev`/`start`, and the CLI prints in-process usage instead of a start command.
 
 The capability's contract documents stay in the registry. They are not copied into scaffolds or bundled in provider npm packages. The email providers implement those HTTP routes (`POST /emails`, `GET /emails/:id`, `GET /health`) in a separate entry point, while `src/index.ts` is a side-effect-free barrel that exports `createEmailService`, `loadConfig`, and the other in-process APIs. They do not expose the OpenAPI document over HTTP. An app depends on the implemented request and response shapes, not on a served spec. Storage is imported in-process, so its types come from the generated source or the npm package's type declarations.
 

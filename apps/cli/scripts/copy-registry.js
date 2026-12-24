@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync } from 'node:fs'
+import { cpSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -11,6 +11,7 @@ const targetRegistry = join(cliRoot, 'dist', 'registry')
 
 console.log('📦 Bundling registry into CLI...')
 
+rmSync(targetRegistry, { recursive: true, force: true })
 mkdirSync(targetRegistry, { recursive: true })
 
 cpSync(sourceRegistry, targetRegistry, {

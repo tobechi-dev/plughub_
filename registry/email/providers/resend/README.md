@@ -109,6 +109,9 @@ defaults (`DEFAULT_TIMEOUT_MS`, `DEFAULT_MAX_RETRIES`,
 
 ## Local development
 
+Resend is a hosted API and does not need a local mail server or compose stack. Start
+the scaffolded provider with a valid `RESEND_API_KEY` in `.env`:
+
 ```bash
-docker compose up -d
+pnpm dev
 ```

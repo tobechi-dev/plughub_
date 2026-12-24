@@ -28,7 +28,7 @@ Raw Markdown is available at https://raw.githubusercontent.com/tobechi-dev/plugh
 - **Scaffold (code generation):** `npx @plughub_/backkit add <capability> --provider <provider>` copies editable TypeScript source, `package.json`, configuration files, and a per-directory `backkit.json` record into `./backend/<capability>/`. Email can run as an HTTP service or be imported in-process; storage is in-process only. A scaffold is a snapshot with no upgrade command: remove the directory and scaffold again.
 - **Library (npm package):** `npm install @plughub_/provider-<capability>-<provider>` adds the provider as a normal dependency and creates no `backend/` directory. Import `createEmailService` or `createStorageService` and `loadConfig` in-process. Updates follow `package.json` and your lockfile.
 
-`loadConfig()` reads `process.env` and does not load a `.env` file automatically. In library mode, load environment variables with your runtime or framework (for example `node --env-file=.env app.js`) or pass a config object directly to the service factory. Scaffold scripts for email pass `--env-file=.env`; S3 ships no `.env.example`, so create `backend/storage/.env` yourself when scaffolding.
+`loadConfig()` reads `process.env` and does not load a `.env` file automatically. In library mode, load environment variables with your runtime or framework (for example `node --env-file=.env app.js`) or pass a config object directly to the service factory. Scaffold scripts for email pass `--env-file=.env`; S3 scaffolding copies `.env.example` to `backend/storage/.env`.
 
 ## Install
 
@@ -69,7 +69,7 @@ Storage uses the same pattern: `import { createStorageService, loadConfig } from
 - `email@0.1.0` — experimental — providers: `resend`, `smtp`; npm packages: `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`. Scaffolded email exposes an HTTP service (`POST /emails`, `GET /emails/:id`, `GET /health`, default port 8787) and in-process `createEmailService`; npm packages expose `createEmailService` in-process.
 - `storage@0.1.0` — experimental — provider: `s3`; npm package: `@plughub_/provider-storage-s3`. In-process `createStorageService` only in both modes; no HTTP server yet.
 - Email's two providers run the same shared contract test suite. Storage ships adapter tests for the S3 client. Manifests are validated by `@plughub_/core`.
-- Email providers copy `.env.example` to `.env` during scaffolding. S3 ships no `.env.example`; set `S3_*` variables yourself. The email scaffold includes a Mailpit `docker-compose.yml`; the npm packages do not.
+- All providers copy `.env.example` to `.env` during scaffolding. The SMTP email scaffold includes a Mailpit `docker-compose.yml`; Resend uses its hosted API, S3 is library-only, and the npm packages do not include compose files.
 - Email's AsyncAPI document describes intended delivery events; current providers do not emit them yet. Contracts stay in `registry/` and are not copied into scaffolds or included in provider npm packages.
 - Published provider package versions can differ from capability and provider manifest versions; check `npm view <package> version`.
 - Scaffold mode has no upgrade command; library packages update through the package manager like any other dependency. Both are experimental.
