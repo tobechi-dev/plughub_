@@ -4,14 +4,18 @@ Send emails through the Resend API. Implements the [email capability](../../READ
 
 ## Configuration
 
-| Variable         | Required | Description                |
-| ---------------- | -------- | -------------------------- |
-| `RESEND_API_KEY` | yes      | Resend API key             |
-| `PORT`           | no       | HTTP port (default `8787`) |
+| Variable                     | Required | Description                                                      |
+| ---------------------------- | -------- | ---------------------------------------------------------------- |
+| `RESEND_API_KEY`             | yes      | Resend API key                                                   |
+| `RESEND_TIMEOUT_MS`          | no       | Per-attempt request timeout in ms (1–300000, default `10000`)    |
+| `RESEND_MAX_RETRIES`         | no       | Maximum retry attempts for transient failures (0–5, default `2`) |
+| `RESEND_RETRY_BASE_DELAY_MS` | no       | Base retry backoff in ms (0–60000, default `200`)                |
+| `PORT`                       | no       | HTTP port (default `8787`)                                       |
 
 `loadConfig()` and the direct `createEmailService()` factory validate configuration
 with the same schema: the API key is trimmed, must be non-empty, and must not contain
-whitespace or control characters. Configuration errors name the `RESEND_API_KEY`
+whitespace or control characters. Timeout and retry values must be integers within
+their documented bounds. Configuration errors name the corresponding `RESEND_*`
 environment variable. The direct factory validates at construction rather than at
 first send.
 
@@ -21,11 +25,15 @@ first send.
 import { createEmailService } from '@plughub_/provider-email-resend'
 
 const email = createEmailService({ apiKey: process.env.RESEND_API_KEY! })
-await email.sendEmail({
-  from: { address: 'from@example.com' },
-  to: [{ address: 'to@example.com' }],
-  subject: 'Hello',
-})
+const controller = new AbortController()
+await email.sendEmail(
+  {
+    from: { address: 'from@example.com' },
+    to: [{ address: 'to@example.com' }],
+    subject: 'Hello',
+  },
+  { signal: controller.signal },
+)
 ```
 
 `createEmailService()` validates config at construction and `sendEmail()` validates
@@ -41,18 +49,43 @@ the transport. Every schema field is mapped to the Resend API:
 `content` is base64-encoded, as required by the Resend API and the shared schema.
 Addresses with display names are quoted and escaped per RFC 5322.
 
+## Timeouts, retries, and cancellation
+
+- Each request attempt is aborted after `timeoutMs` (default `10000`) and throws
+  `EmailError` with code `provider_timeout` (`retryable: true`).
+- `sendEmail(input, { signal })` and the shorthand `sendEmail(input, signal)` accept
+  an `AbortSignal`. An already-aborted request fails with code `aborted` before
+  calling `fetch`; aborting in flight cancels the request and any retry backoff.
+- Transient failures — HTTP `408`, `429`, `5xx`, network errors, and request timeouts
+  — are retried up to `maxRetries` (default `2`) with exponential backoff and jitter.
+  `Retry-After` headers in seconds or HTTP-date form are honored (capped at 5000 ms)
+  and exposed as `error.retryAfterMs`.
+- Permanent `4xx` responses (`400`, `401`, `403`, `404`, `422`, etc.) are not retried.
+- A single `Idempotency-Key` is generated per `sendEmail` call and reused across all
+  retry attempts to reduce duplicate sends when a response is lost.
+
 ## Errors and exports
 
-Invalid input throws `EmailError` with code `invalid_request` before the transport is
-called. Malformed or non-conforming provider responses (invalid JSON, missing or
-non-string/blank id) throw `EmailError` with code `provider_invalid_response`.
-Permanent 4xx provider responses use `provider_rejected`; `408`, `429`, 5xx, and
-network failures use `provider_unavailable`. Errors expose `providerStatus` when
-available and never include upstream response bodies.
+Configuration errors at construction use code `configuration_error`. Invalid input
+throws `EmailError` with code `invalid_request` before the transport is called.
+Malformed or non-conforming provider responses (invalid JSON, missing or
+non-string/blank id) throw `provider_invalid_response`. Permanent 4xx provider
+responses use `provider_rejected`; `408`, `429`, 5xx, network failures, and timeouts
+use `provider_unavailable` / `provider_timeout`; cancellation uses `aborted`. Errors
+expose `retryable`, `providerStatus`, and `retryAfterMs` where applicable and never
+include upstream response bodies.
+
+The HTTP server maps errors to stable client responses without echoing provider
+diagnostics: `400` for invalid JSON/input, `408` for aborted requests, `502` for
+`provider_rejected`/`provider_unavailable`, `504` for `provider_timeout`, and `500`
+for other provider failures. Server-side logs contain only the error code and
+provider status.
 
 The package entry point exports `EmailError`, `isEmailError`, `EmailErrorCode`,
-validation schemas (`SendEmailInputSchema`, `EmailAddressSchema`, `AttachmentSchema`,
-`ResendConfigSchema`), their inferred types, and typed transports for in-process use.
+config and validation schemas (`ResendConfigSchema`, `SendEmailInputSchema`,
+`EmailAddressSchema`, `AttachmentSchema`), their inferred types, timeout/retry
+defaults (`DEFAULT_TIMEOUT_MS`, `DEFAULT_MAX_RETRIES`,
+`DEFAULT_RETRY_BASE_DELAY_MS`), and typed transports for in-process use.
 
 ## Local development
 

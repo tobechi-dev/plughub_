@@ -17,6 +17,11 @@ export interface OutgoingMail {
   }>
 }
 
+export interface TransportSendOptions {
+  signal?: AbortSignal
+  idempotencyKey?: string
+}
+
 export interface Transport {
-  send(mail: OutgoingMail): Promise<{ id: string }>
+  send(mail: OutgoingMail, options?: TransportSendOptions): Promise<{ id: string }>
 }

@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AttachmentSchema,
   createEmailService,
+  DEFAULT_RETRY_BASE_DELAY_MS,
+  DEFAULT_SMTP_MAX_RETRIES,
+  DEFAULT_TIMEOUT_MS,
   EmailAddressSchema,
   EmailError,
   EmailRecordSchema,
@@ -13,7 +16,7 @@ import {
 } from '../src/index.js'
 
 const captured = vi.hoisted(() => ({
-  calls: [] as Array<{ mail: unknown }>,
+  calls: [] as Array<{ mail: unknown; options: unknown }>,
   nextError: null as unknown,
   nextId: null as string | null,
   counter: 0,
@@ -21,8 +24,8 @@ const captured = vi.hoisted(() => ({
 
 vi.mock('../src/transports/nodemailer.js', () => ({
   createNodemailerTransport: () => ({
-    async send(mail: unknown) {
-      captured.calls.push({ mail })
+    async send(mail: unknown, options?: unknown) {
+      captured.calls.push({ mail, options })
       if (captured.nextError) {
         const error = captured.nextError
         captured.nextError = null
@@ -89,6 +92,30 @@ describe('createEmailService (SMTP)', () => {
     expect(await email.getEmailStatus('does-not-exist')).toBeUndefined()
   })
 
+  it('forwards AbortSignal and rejects pre-aborted requests before transport', async () => {
+    const email = createEmailService(validConfig)
+    const controller = new AbortController()
+
+    await email.sendEmail(validInput, { signal: controller.signal })
+    expect(captured.calls).toHaveLength(1)
+    const call = captured.calls[0]
+    if (!call) throw new Error('Expected a transport call')
+    expect(call.mail).toMatchObject({
+      from: '"Sender" <from@example.com>',
+      to: ['to@example.com'],
+      subject: 'Hello',
+      text: 'Hello world',
+    })
+    expect((call.options as { signal?: AbortSignal }).signal).toBe(controller.signal)
+
+    const preAborted = new AbortController()
+    preAborted.abort()
+    const error = await email.sendEmail(validInput, preAborted.signal).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(EmailError)
+    expect((error as EmailError).code).toBe('aborted')
+    expect(captured.calls).toHaveLength(1)
+  })
+
   it('validates direct configuration at construction with env variable names', () => {
     const empty = captureError(() =>
       createEmailService({ host: '', port: 0, user: '', password: '', secure: false }),
@@ -131,6 +158,22 @@ describe('createEmailService (SMTP)', () => {
       }),
     )
     expect(badRequireTls.message).toContain('SMTP_REQUIRE_TLS')
+
+    const badTimeout = captureError(() => createEmailService({ ...validConfig, timeoutMs: 0 }))
+    expect(badTimeout.message).toContain('SMTP_TIMEOUT_MS')
+
+    const tooLargeTimeout = captureError(() =>
+      createEmailService({ ...validConfig, timeoutMs: 300_001 }),
+    )
+    expect(tooLargeTimeout.message).toContain('SMTP_TIMEOUT_MS')
+
+    const badRetries = captureError(() => createEmailService({ ...validConfig, maxRetries: 6 }))
+    expect(badRetries.message).toContain('SMTP_MAX_RETRIES')
+
+    const badDelay = captureError(() =>
+      createEmailService({ ...validConfig, retryBaseDelayMs: -1 }),
+    )
+    expect(badDelay.message).toContain('SMTP_RETRY_BASE_DELAY_MS')
     expect(captured.calls).toHaveLength(0)
   })
 
@@ -150,6 +193,14 @@ describe('createEmailService (SMTP)', () => {
         SMTP_PASSWORD: 'dev',
       }),
     ).toMatchObject({ port: 587, secure: false })
+    expect(
+      loadConfig({
+        ...validEnv,
+        SMTP_TIMEOUT_MS: '2500',
+        SMTP_MAX_RETRIES: '2',
+        SMTP_RETRY_BASE_DELAY_MS: '25',
+      }),
+    ).toMatchObject({ timeoutMs: 2500, maxRetries: 2, retryBaseDelayMs: 25 })
 
     const missing = captureError(() => loadConfig({}))
     expect(missing.message).toContain('SMTP_HOST')
@@ -184,6 +235,15 @@ describe('createEmailService (SMTP)', () => {
 
     const blankPassword = captureError(() => loadConfig({ ...validEnv, SMTP_PASSWORD: '   ' }))
     expect(blankPassword.message).toContain('SMTP_PASSWORD')
+
+    const badTimeout = captureError(() => loadConfig({ ...validEnv, SMTP_TIMEOUT_MS: '0' }))
+    expect(badTimeout.message).toContain('SMTP_TIMEOUT_MS')
+
+    const badRetries = captureError(() => loadConfig({ ...validEnv, SMTP_MAX_RETRIES: '6' }))
+    expect(badRetries.message).toContain('SMTP_MAX_RETRIES')
+
+    const badDelay = captureError(() => loadConfig({ ...validEnv, SMTP_RETRY_BASE_DELAY_MS: '-1' }))
+    expect(badDelay.message).toContain('SMTP_RETRY_BASE_DELAY_MS')
   })
 
   it('rejects invalid input before calling the transport', async () => {
@@ -235,6 +295,13 @@ describe('createEmailService (SMTP)', () => {
     expect(EmailAddressSchema.safeParse({ address: 'bad@' }).success).toBe(false)
     expect(SmtpConfigSchema.safeParse(validConfig).success).toBe(true)
     expect(SmtpConfigSchema.safeParse({ ...validConfig, port: 0 }).success).toBe(false)
+    expect(SmtpConfigSchema.safeParse({ ...validConfig, timeoutMs: 0 }).success).toBe(false)
+    expect(SmtpConfigSchema.safeParse({ ...validConfig, timeoutMs: 300_001 }).success).toBe(false)
+    expect(SmtpConfigSchema.safeParse({ ...validConfig, maxRetries: 6 }).success).toBe(false)
+    expect(SmtpConfigSchema.safeParse({ ...validConfig, retryBaseDelayMs: -1 }).success).toBe(false)
+    expect(DEFAULT_TIMEOUT_MS).toBe(10_000)
+    expect(DEFAULT_SMTP_MAX_RETRIES).toBe(0)
+    expect(DEFAULT_RETRY_BASE_DELAY_MS).toBe(200)
     expect(AttachmentSchema).toBeDefined()
     expect(EmailRecordSchema).toBeDefined()
     expect(SendEmailResultSchema).toBeDefined()

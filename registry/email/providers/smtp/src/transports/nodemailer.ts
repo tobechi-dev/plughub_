@@ -1,48 +1,108 @@
 import nodemailer from 'nodemailer'
-import { resolveSmtpConfig, type SmtpConfig } from '../config.js'
+import { type ResolvedSmtpConfig, resolveSmtpConfig, type SmtpConfig } from '../config.js'
 import { EmailError } from '../errors.js'
-import type { OutgoingMail, Transport } from '../transport.js'
+import { createRequestSignal, runWithRetries } from '../reliability.js'
+import type { OutgoingMail, Transport, TransportSendOptions } from '../transport.js'
 
 export function createNodemailerTransport(config: SmtpConfig): Transport {
   const resolved = resolveSmtpConfig(config)
   return {
-    async send(mail: OutgoingMail): Promise<{ id: string }> {
-      const transporter = nodemailer.createTransport({
-        host: resolved.host,
-        port: resolved.port,
-        secure: resolved.secure,
-        requireTLS: resolved.requireTLS,
-        auth: { user: resolved.user, pass: resolved.password },
+    async send(mail: OutgoingMail, options: TransportSendOptions = {}): Promise<{ id: string }> {
+      return runWithRetries(() => sendAttempt(resolved, mail, options), {
+        maxRetries: resolved.maxRetries,
+        retryBaseDelayMs: resolved.retryBaseDelayMs,
+        signal: options.signal,
       })
+    },
+  }
+}
 
-      try {
-        return await sendWithTransporter(transporter, mail)
-      } finally {
+async function sendAttempt(
+  config: ResolvedSmtpConfig,
+  mail: OutgoingMail,
+  options: TransportSendOptions,
+): Promise<{ id: string }> {
+  const requestSignal = createRequestSignal(options.signal, config.timeoutMs)
+  const transporter = nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.secure,
+    requireTLS: config.requireTLS,
+    connectionTimeout: config.timeoutMs,
+    greetingTimeout: config.timeoutMs,
+    socketTimeout: config.timeoutMs,
+    auth: { user: config.user, pass: config.password },
+  })
+
+  try {
+    return await new Promise<{ id: string }>((resolve, reject) => {
+      let settled = false
+      const cleanup = (): void => {
+        requestSignal.signal.removeEventListener('abort', onAbort)
+      }
+      const finish = (handler: () => void): void => {
+        if (settled) return
+        settled = true
+        cleanup()
+        handler()
+      }
+      const onAbort = (): void => {
         try {
           transporter.close()
         } catch {
           // Closing an already-closed transporter is harmless.
         }
+        if (requestSignal.didTimeout()) {
+          finish(() =>
+            reject(
+              new EmailError('SMTP request timed out', {
+                code: 'provider_timeout',
+                retryable: true,
+              }),
+            ),
+          )
+        } else {
+          finish(() => reject(new EmailError('Email request was aborted', { code: 'aborted' })))
+        }
       }
-    },
-  }
-}
 
-async function sendWithTransporter(
-  transporter: ReturnType<typeof nodemailer.createTransport>,
-  mail: OutgoingMail,
-): Promise<{ id: string }> {
-  try {
-    const info = await transporter.sendMail(buildMessage(mail))
-    const messageId = typeof info.messageId === 'string' ? info.messageId.trim() : ''
-    if (messageId.length === 0) {
-      throw new EmailError('SMTP server returned an invalid message id', {
-        code: 'provider_invalid_response',
-      })
+      if (requestSignal.signal.aborted) {
+        onAbort()
+        return
+      }
+      requestSignal.signal.addEventListener('abort', onAbort, { once: true })
+
+      try {
+        transporter.sendMail(buildMessage(mail)).then(
+          (info) => {
+            const messageId = typeof info.messageId === 'string' ? info.messageId.trim() : ''
+            if (messageId.length === 0) {
+              finish(() =>
+                reject(
+                  new EmailError('SMTP server returned an invalid message id', {
+                    code: 'provider_invalid_response',
+                  }),
+                ),
+              )
+              return
+            }
+            finish(() => resolve({ id: messageId }))
+          },
+          (error: unknown) => {
+            finish(() => reject(classifySmtpError(error)))
+          },
+        )
+      } catch (error) {
+        finish(() => reject(classifySmtpError(error)))
+      }
+    })
+  } finally {
+    requestSignal.cleanup()
+    try {
+      transporter.close()
+    } catch {
+      // Ignore cleanup failures.
     }
-    return { id: messageId }
-  } catch (error) {
-    throw classifySmtpError(error)
   }
 }
 
@@ -88,6 +148,7 @@ function classifySmtpError(error: unknown): EmailError {
     return new EmailError('SMTP authentication failed', {
       code: 'provider_rejected',
       providerStatus: responseCode,
+      retryable: false,
       cause,
     })
   }
@@ -100,6 +161,7 @@ function classifySmtpError(error: unknown): EmailError {
     return new EmailError(message, {
       code: 'provider_rejected',
       providerStatus: responseCode,
+      retryable: false,
       cause,
     })
   }
@@ -108,6 +170,15 @@ function classifySmtpError(error: unknown): EmailError {
     return new EmailError('SMTP server temporarily rejected the message', {
       code: 'provider_unavailable',
       providerStatus: responseCode,
+      retryable: true,
+      cause,
+    })
+  }
+
+  if (code === 'ETIMEDOUT' || code === 'ETIMEOUT') {
+    return new EmailError('SMTP request timed out', {
+      code: 'provider_timeout',
+      retryable: true,
       cause,
     })
   }
@@ -122,12 +193,14 @@ function classifySmtpError(error: unknown): EmailError {
   ) {
     return new EmailError('SMTP connection failed', {
       code: 'provider_unavailable',
+      retryable: true,
       cause,
     })
   }
 
   return new EmailError('SMTP request failed', {
     code: 'provider_error',
+    retryable: false,
     cause,
   })
 }

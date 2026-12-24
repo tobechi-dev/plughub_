@@ -1,11 +1,16 @@
 import { createAdapter, type EmailAdapter } from './adapter.js'
 import { resolveSmtpConfig, type SmtpConfig } from './config.js'
-import type { EmailRecord, SendEmailInput, SendEmailResult } from './schemas.js'
+import type {
+  EmailRecord,
+  SendEmailInput,
+  SendEmailOptionsInput,
+  SendEmailResult,
+} from './schemas.js'
 import { createInMemoryStore } from './store.js'
 import { createNodemailerTransport } from './transports/nodemailer.js'
 
 export interface EmailService {
-  sendEmail(input: SendEmailInput): Promise<SendEmailResult>
+  sendEmail(input: SendEmailInput, options?: SendEmailOptionsInput): Promise<SendEmailResult>
   getEmailStatus(id: string): Promise<EmailRecord | undefined>
 }
 
@@ -24,7 +29,7 @@ export function createEmailService(config: SmtpConfig): EmailService {
   const adapter: EmailAdapter = createAdapter(transport, createInMemoryStore())
 
   return {
-    sendEmail: (input) => adapter.send(input),
+    sendEmail: (input, sendOptions) => adapter.send(input, sendOptions),
     getEmailStatus: (id) => adapter.getStatus(id),
   }
 }

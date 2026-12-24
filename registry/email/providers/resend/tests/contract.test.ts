@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAdapter } from '../src/adapter.js'
+import { EmailError } from '../src/errors.js'
 import { createServer } from '../src/server.js'
 import { createInMemoryStore } from '../src/store.js'
 import { createFakeTransport, type FakeTransport } from './helpers/fake-transport.js'
@@ -190,15 +191,97 @@ describe('email capability contract', () => {
       expect(body.error.code).toBe('invalid_json')
     })
 
-    it('returns 500 with a provider_error when the transport fails', async () => {
-      transport.failNext = new Error('SMTP connection refused')
+    it('returns a sanitized 500 when the transport throws an unexpected error', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      try {
+        transport.failNext = new Error('SMTP connection refused: upstream-secret')
 
-      const res = await post(app, validPayload)
+        const res = await post(app, validPayload)
 
-      expect(res.status).toBe(500)
-      const body = (await res.json()) as { error: { code: string; message: string } }
-      expect(body.error.code).toBe('provider_error')
-      expect(body.error.message).toBe('SMTP connection refused')
+        expect(res.status).toBe(500)
+        const body = (await res.json()) as { error: { code: string; message: string } }
+        expect(body.error.code).toBe('provider_error')
+        expect(body.error.message).toBe('Email provider request failed')
+        expect(JSON.stringify(body)).not.toContain('upstream-secret')
+        expect(consoleError).toHaveBeenCalledWith('Email provider request failed', {
+          code: 'internal_error',
+          providerStatus: undefined,
+        })
+      } finally {
+        consoleError.mockRestore()
+      }
+    })
+
+    it('maps typed provider errors to sanitized HTTP responses', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      try {
+        transport.failNext = new EmailError('Resend API request failed: upstream-secret-body', {
+          code: 'provider_unavailable',
+          providerStatus: 503,
+          retryable: true,
+        })
+        const unavailable = await post(app, validPayload)
+        expect(unavailable.status).toBe(502)
+        const unavailableBody = (await unavailable.json()) as {
+          error: { code: string; message: string }
+        }
+        expect(unavailableBody.error).toEqual({
+          code: 'provider_unavailable',
+          message: 'Email provider is temporarily unavailable',
+        })
+        expect(JSON.stringify(unavailableBody)).not.toContain('upstream-secret')
+        expect(consoleError).toHaveBeenCalledWith('Email provider request failed', {
+          code: 'provider_unavailable',
+          providerStatus: 503,
+        })
+
+        transport.failNext = new EmailError('provider-secret-detail', {
+          code: 'provider_rejected',
+          providerStatus: 400,
+        })
+        const rejected = await post(app, validPayload)
+        expect(rejected.status).toBe(502)
+        const rejectedBody = (await rejected.json()) as {
+          error: { code: string; message: string }
+        }
+        expect(rejectedBody.error).toEqual({
+          code: 'provider_rejected',
+          message: 'Email provider rejected the request',
+        })
+        expect(JSON.stringify(rejectedBody)).not.toContain('provider-secret-detail')
+
+        transport.failNext = new EmailError('Resend request timed out', {
+          code: 'provider_timeout',
+          retryable: true,
+        })
+        const timedOut = await post(app, validPayload)
+        expect(timedOut.status).toBe(504)
+        expect(((await timedOut.json()) as { error: { code: string } }).error.code).toBe(
+          'provider_timeout',
+        )
+
+        transport.failNext = new EmailError('Email request was aborted', {
+          code: 'aborted',
+        })
+        const aborted = await post(app, validPayload)
+        expect(aborted.status).toBe(408)
+        expect(((await aborted.json()) as { error: { code: string } }).error.code).toBe('aborted')
+
+        transport.failNext = new EmailError('Invalid email input: subject: bad', {
+          code: 'invalid_request',
+        })
+        const invalid = await post(app, validPayload)
+        expect(invalid.status).toBe(400)
+        const invalidBody = (await invalid.json()) as {
+          error: { code: string; message: string }
+        }
+        expect(invalidBody.error).toEqual({
+          code: 'invalid_request',
+          message: 'Invalid email request',
+        })
+      } finally {
+        consoleError.mockRestore()
+      }
     })
   })
 
@@ -222,6 +305,52 @@ describe('email capability contract', () => {
 
       const body = (await res.json()) as { error: { code: string } }
       expect(body.error.code).toBe('not_found')
+    })
+
+    it('returns a sanitized 500 when status lookup fails', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      try {
+        const failing = createServer({
+          send: () => Promise.reject(new Error('not used')),
+          getStatus: () => Promise.reject(new Error('store-secret-detail')),
+        })
+        const res = await failing.request('/emails/some-id')
+        expect(res.status).toBe(500)
+        const body = (await res.json()) as { error: { code: string; message: string } }
+        expect(body.error).toEqual({
+          code: 'internal_error',
+          message: 'Email status lookup failed',
+        })
+        expect(JSON.stringify(body)).not.toContain('store-secret-detail')
+      } finally {
+        consoleError.mockRestore()
+      }
+    })
+  })
+
+  describe('adapter cancellation', () => {
+    it('forwards an AbortSignal to the transport', async () => {
+      const adapter = createAdapter(transport, createInMemoryStore())
+      const controller = new AbortController()
+
+      await adapter.send(validPayload, { signal: controller.signal })
+
+      expect(transport.sent).toHaveLength(1)
+      expect(transport.sendOptions).toHaveLength(1)
+      expect(transport.sendOptions[0]?.signal).toBe(controller.signal)
+    })
+
+    it('rejects pre-aborted requests before calling the transport', async () => {
+      const adapter = createAdapter(transport, createInMemoryStore())
+      const controller = new AbortController()
+      controller.abort()
+
+      const error = await adapter.send(validPayload, controller.signal).catch((e: unknown) => e)
+
+      expect(error).toBeInstanceOf(EmailError)
+      expect((error as EmailError).code).toBe('aborted')
+      expect(transport.sent).toHaveLength(0)
+      expect(transport.sendOptions).toHaveLength(0)
     })
   })
 })

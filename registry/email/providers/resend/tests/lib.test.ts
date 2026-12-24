@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AttachmentSchema,
   createEmailService,
+  DEFAULT_MAX_RETRIES,
+  DEFAULT_RETRY_BASE_DELAY_MS,
+  DEFAULT_TIMEOUT_MS,
   EmailAddressSchema,
   EmailError,
   EmailRecordSchema,
@@ -111,6 +114,7 @@ describe('createEmailService (Resend)', () => {
     expect(call.url).toBe('https://api.resend.com/emails')
     const headers = call.init.headers as Record<string, string>
     expect(headers.Authorization).toBe('Bearer re_test_key')
+    expect(headers['Idempotency-Key']).toEqual(expect.any(String))
     expect(call.body).toEqual({
       from: '"Sender" <from@example.com>',
       to: ['"Recipient" <to@example.com>'],
@@ -156,12 +160,45 @@ describe('createEmailService (Resend)', () => {
     const missing = captureError(() => createEmailService({} as unknown as { apiKey: string }))
     expect(missing.message).toContain('RESEND_API_KEY')
 
+    const badTimeout = captureError(() =>
+      createEmailService({ apiKey: 're_test_key', timeoutMs: 0 }),
+    )
+    expect(badTimeout.message).toContain('RESEND_TIMEOUT_MS')
+
+    const tooLargeTimeout = captureError(() =>
+      createEmailService({ apiKey: 're_test_key', timeoutMs: 300_001 }),
+    )
+    expect(tooLargeTimeout.message).toContain('RESEND_TIMEOUT_MS')
+
+    const badRetries = captureError(() =>
+      createEmailService({ apiKey: 're_test_key', maxRetries: 99 }),
+    )
+    expect(badRetries.message).toContain('RESEND_MAX_RETRIES')
+
+    const badDelay = captureError(() =>
+      createEmailService({ apiKey: 're_test_key', retryBaseDelayMs: -1 }),
+    )
+    expect(badDelay.message).toContain('RESEND_RETRY_BASE_DELAY_MS')
+
     expect(isEmailError(empty)).toBe(true)
   })
 
   it('loadConfig trims keys and reports env variable names', () => {
     expect(loadConfig({ RESEND_API_KEY: '  re_env_key  ' })).toEqual({
       apiKey: 're_env_key',
+    })
+    expect(
+      loadConfig({
+        RESEND_API_KEY: 're_env_key',
+        RESEND_TIMEOUT_MS: '5000',
+        RESEND_MAX_RETRIES: '1',
+        RESEND_RETRY_BASE_DELAY_MS: '50',
+      }),
+    ).toEqual({
+      apiKey: 're_env_key',
+      timeoutMs: 5000,
+      maxRetries: 1,
+      retryBaseDelayMs: 50,
     })
 
     const missing = captureError(() => loadConfig({}))
@@ -173,6 +210,21 @@ describe('createEmailService (Resend)', () => {
 
     const withSpace = captureError(() => loadConfig({ RESEND_API_KEY: 're_env key' }))
     expect(withSpace.message).toContain('RESEND_API_KEY')
+
+    const badTimeout = captureError(() =>
+      loadConfig({ RESEND_API_KEY: 're_env_key', RESEND_TIMEOUT_MS: 'not-a-number' }),
+    )
+    expect(badTimeout.message).toContain('RESEND_TIMEOUT_MS')
+
+    const badRetries = captureError(() =>
+      loadConfig({ RESEND_API_KEY: 're_env_key', RESEND_MAX_RETRIES: '-1' }),
+    )
+    expect(badRetries.message).toContain('RESEND_MAX_RETRIES')
+
+    const badDelay = captureError(() =>
+      loadConfig({ RESEND_API_KEY: 're_env_key', RESEND_RETRY_BASE_DELAY_MS: '70000' }),
+    )
+    expect(badDelay.message).toContain('RESEND_RETRY_BASE_DELAY_MS')
   })
 
   it('rejects invalid input before calling fetch', async () => {
@@ -227,17 +279,19 @@ describe('createEmailService (Resend)', () => {
       .catch((e: unknown) => e)
     expect(rejected).toBeInstanceOf(EmailError)
     expect((rejected as EmailError).code).toBe('provider_rejected')
+    expect((rejected as EmailError).retryable).toBe(false)
     expect((rejected as EmailError).providerStatus).toBe(400)
     expect((rejected as EmailError).message).not.toContain('provider-secret-detail')
     expect(rejectedCalls).toHaveLength(1)
 
     vi.unstubAllGlobals()
     const unavailableCalls = stubFetch(() => new Response('upstream-secret-body', { status: 503 }))
-    const unavailable = await createEmailService(validConfig)
+    const unavailable = await createEmailService({ apiKey: 're_test_key', maxRetries: 0 })
       .sendEmail(validInput)
       .catch((e: unknown) => e)
     expect(unavailable).toBeInstanceOf(EmailError)
     expect((unavailable as EmailError).code).toBe('provider_unavailable')
+    expect((unavailable as EmailError).retryable).toBe(true)
     expect((unavailable as EmailError).providerStatus).toBe(503)
     expect(unavailableCalls).toHaveLength(1)
 
@@ -245,11 +299,177 @@ describe('createEmailService (Resend)', () => {
     stubFetch(() => {
       throw new TypeError('fetch failed')
     })
-    const network = await createEmailService(validConfig)
+    const network = await createEmailService({ apiKey: 're_test_key', maxRetries: 0 })
       .sendEmail(validInput)
       .catch((e: unknown) => e)
     expect(network).toBeInstanceOf(EmailError)
     expect((network as EmailError).code).toBe('provider_unavailable')
+    expect((network as EmailError).retryable).toBe(true)
+  })
+
+  it('retries transient 5xx responses with the same idempotency key and bounded attempts', async () => {
+    const calls = stubFetch((_call, index) => {
+      if (index === 0) {
+        return new Response('upstream-secret-body', { status: 500 })
+      }
+      return jsonResponse({ id: 'after-retry' })
+    })
+    const email = createEmailService({
+      apiKey: 're_test_key',
+      maxRetries: 1,
+      retryBaseDelayMs: 0,
+      timeoutMs: 1000,
+    })
+
+    const result = await email.sendEmail(validInput)
+    expect(result.id).toBe('after-retry')
+    expect(calls).toHaveLength(2)
+    const first = calls[0]
+    const second = calls[1]
+    if (!first || !second) throw new Error('Expected two fetch calls')
+    const headers0 = first.init.headers as Record<string, string>
+    const headers1 = second.init.headers as Record<string, string>
+    expect(headers0['Idempotency-Key']).toBe(headers1['Idempotency-Key'])
+    expect(headers0['Idempotency-Key']).toBeTruthy()
+  })
+
+  it('classifies 408, 429, and 5xx responses as retryable and exposes Retry-After', async () => {
+    const calls408 = stubFetch(() => new Response('request timeout', { status: 408 }))
+    const error408 = await createEmailService({ apiKey: 're_test_key', maxRetries: 0 })
+      .sendEmail(validInput)
+      .catch((e: unknown) => e)
+    expect(error408).toBeInstanceOf(EmailError)
+    expect((error408 as EmailError).code).toBe('provider_unavailable')
+    expect((error408 as EmailError).retryable).toBe(true)
+    expect((error408 as EmailError).providerStatus).toBe(408)
+    expect(calls408).toHaveLength(1)
+
+    vi.unstubAllGlobals()
+    stubFetch(
+      () =>
+        new Response('rate limited', {
+          status: 429,
+          headers: { 'Retry-After': '2' },
+        }),
+    )
+    const error429 = await createEmailService({ apiKey: 're_test_key', maxRetries: 0 })
+      .sendEmail(validInput)
+      .catch((e: unknown) => e)
+    expect(error429).toBeInstanceOf(EmailError)
+    expect((error429 as EmailError).code).toBe('provider_unavailable')
+    expect((error429 as EmailError).retryable).toBe(true)
+    expect((error429 as EmailError).providerStatus).toBe(429)
+    expect((error429 as EmailError).retryAfterMs).toBe(2000)
+
+    vi.unstubAllGlobals()
+    stubFetch(() => new Response('unavailable', { status: 502 }))
+    const error502 = await createEmailService({ apiKey: 're_test_key', maxRetries: 0 })
+      .sendEmail(validInput)
+      .catch((e: unknown) => e)
+    expect(error502).toBeInstanceOf(EmailError)
+    expect((error502 as EmailError).code).toBe('provider_unavailable')
+    expect((error502 as EmailError).retryable).toBe(true)
+    expect((error502 as EmailError).providerStatus).toBe(502)
+  })
+
+  it('honors Retry-After on 429 and stops at maxRetries', async () => {
+    const calls = stubFetch((_call, index) => {
+      if (index === 0) {
+        return new Response('busy', { status: 429, headers: { 'Retry-After': '0' } })
+      }
+      return jsonResponse({ id: 'after-429' })
+    })
+    const email = createEmailService({
+      apiKey: 're_test_key',
+      maxRetries: 1,
+      retryBaseDelayMs: 0,
+    })
+    await expect(email.sendEmail(validInput)).resolves.toMatchObject({ id: 'after-429' })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('exhausts bounded retries on 5xx', async () => {
+    const calls = stubFetch(() => new Response('unavailable', { status: 503 }))
+    const email = createEmailService({
+      apiKey: 're_test_key',
+      maxRetries: 1,
+      retryBaseDelayMs: 0,
+    })
+
+    const error = await email.sendEmail(validInput).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(EmailError)
+    expect((error as EmailError).code).toBe('provider_unavailable')
+    expect((error as EmailError).retryable).toBe(true)
+    expect((error as EmailError).providerStatus).toBe(503)
+    expect(calls).toHaveLength(2)
+  })
+
+  it('does not retry non-retryable 4xx responses', async () => {
+    const calls = stubFetch(() => new Response('provider-secret-detail', { status: 400 }))
+    const email = createEmailService({
+      apiKey: 're_test_key',
+      maxRetries: 3,
+      retryBaseDelayMs: 0,
+    })
+
+    const error = await email.sendEmail(validInput).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(EmailError)
+    expect((error as EmailError).code).toBe('provider_rejected')
+    expect((error as EmailError).retryable).toBe(false)
+    expect((error as EmailError).providerStatus).toBe(400)
+    expect((error as EmailError).message).not.toContain('provider-secret-detail')
+    expect(calls).toHaveLength(1)
+  })
+
+  it('retries network failures', async () => {
+    const calls = stubFetch((_call, index) => {
+      if (index === 0) throw new TypeError('fetch failed')
+      return jsonResponse({ id: 'after-network-error' })
+    })
+    const email = createEmailService({
+      apiKey: 're_test_key',
+      maxRetries: 1,
+      retryBaseDelayMs: 0,
+    })
+    await expect(email.sendEmail(validInput)).resolves.toMatchObject({
+      id: 'after-network-error',
+    })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('fails a never-resolving fetch within the configured timeout', async () => {
+    stubFetch(() => new Promise<Response>(() => {}))
+    const email = createEmailService({
+      apiKey: 're_test_key',
+      timeoutMs: 25,
+      maxRetries: 0,
+    })
+    const started = Date.now()
+    const error = await email.sendEmail(validInput).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(EmailError)
+    expect((error as EmailError).code).toBe('provider_timeout')
+    expect((error as EmailError).retryable).toBe(true)
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
+
+  it('supports AbortSignal and rejects pre-aborted requests', async () => {
+    const calls = stubFetch(() => new Promise<Response>(() => {}))
+    const email = createEmailService(validConfig)
+
+    const preAborted = new AbortController()
+    preAborted.abort()
+    const pre = await email.sendEmail(validInput, preAborted.signal).catch((e: unknown) => e)
+    expect(pre).toBeInstanceOf(EmailError)
+    expect((pre as EmailError).code).toBe('aborted')
+    expect(calls).toHaveLength(0)
+
+    const controller = new AbortController()
+    const pending = email.sendEmail(validInput, { signal: controller.signal })
+    setTimeout(() => controller.abort(), 10)
+    const aborted = await pending.catch((e: unknown) => e)
+    expect(aborted).toBeInstanceOf(EmailError)
+    expect((aborted as EmailError).code).toBe('aborted')
+    expect(calls).toHaveLength(1)
   })
 
   it('exports validation schemas and error types from the package entry point', () => {
@@ -261,6 +481,21 @@ describe('createEmailService (Resend)', () => {
     expect(SendEmailResultSchema).toBeDefined()
     expect(ResendConfigSchema.safeParse({ apiKey: 're_test_key' }).success).toBe(true)
     expect(ResendConfigSchema.safeParse({ apiKey: '' }).success).toBe(false)
+    expect(ResendConfigSchema.safeParse({ apiKey: 're_test_key', timeoutMs: 0 }).success).toBe(
+      false,
+    )
+    expect(
+      ResendConfigSchema.safeParse({ apiKey: 're_test_key', timeoutMs: 300_001 }).success,
+    ).toBe(false)
+    expect(ResendConfigSchema.safeParse({ apiKey: 're_test_key', maxRetries: 6 }).success).toBe(
+      false,
+    )
+    expect(
+      ResendConfigSchema.safeParse({ apiKey: 're_test_key', retryBaseDelayMs: -1 }).success,
+    ).toBe(false)
+    expect(DEFAULT_TIMEOUT_MS).toBe(10_000)
+    expect(DEFAULT_MAX_RETRIES).toBe(2)
+    expect(DEFAULT_RETRY_BASE_DELAY_MS).toBe(200)
     expect(typeof EmailError).toBe('function')
   })
 })
