@@ -1,21 +1,40 @@
-import { describe, expect, it, vi } from 'vitest'
-import { createEmailService } from '../src/lib.js'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  AttachmentSchema,
+  createEmailService,
+  EmailAddressSchema,
+  EmailError,
+  EmailRecordSchema,
+  isEmailError,
+  loadConfig,
+  SendEmailInputSchema,
+  SendEmailResultSchema,
+  SmtpConfigSchema,
+} from '../src/index.js'
 
-// The service builds its own transport via nodemailer. To keep the test
-// hermetic we mock the nodemailer module to return a fake transport.
-vi.mock('../src/transports/nodemailer.js', () => ({
-  createNodemailerTransport: () => {
-    let counter = 0
-    return {
-      async send() {
-        counter += 1
-        return { id: `<fake-${counter}@plughub.local>` }
-      },
-    }
-  },
+const captured = vi.hoisted(() => ({
+  calls: [] as Array<{ mail: unknown }>,
+  nextError: null as unknown,
+  nextId: null as string | null,
+  counter: 0,
 }))
 
-const config = {
+vi.mock('../src/transports/nodemailer.js', () => ({
+  createNodemailerTransport: () => ({
+    async send(mail: unknown) {
+      captured.calls.push({ mail })
+      if (captured.nextError) {
+        const error = captured.nextError
+        captured.nextError = null
+        throw error
+      }
+      captured.counter += 1
+      return { id: captured.nextId ?? `<fake-${captured.counter}@plughub.local>` }
+    },
+  }),
+}))
+
+const validConfig = {
   host: 'localhost',
   port: 1025,
   user: 'dev',
@@ -23,35 +42,202 @@ const config = {
   secure: false,
 }
 
+const validEnv = {
+  SMTP_HOST: 'localhost',
+  SMTP_PORT: '1025',
+  SMTP_USER: 'dev',
+  SMTP_PASSWORD: 'dev',
+  SMTP_SECURE: 'false',
+}
+
 const validInput = {
-  from: { address: 'from@example.com' },
+  from: { address: 'from@example.com', name: 'Sender' },
   to: [{ address: 'to@example.com' }],
   subject: 'Hello',
   text: 'Hello world',
 }
 
-describe('createEmailService', () => {
-  it('sends an email and returns a result', async () => {
-    const email = createEmailService(config)
+function captureError(fn: () => unknown): EmailError {
+  try {
+    fn()
+  } catch (error) {
+    expect(error).toBeInstanceOf(EmailError)
+    return error as EmailError
+  }
+  throw new Error('Expected function to throw')
+}
+
+describe('createEmailService (SMTP)', () => {
+  beforeEach(() => {
+    captured.calls.length = 0
+    captured.nextError = null
+    captured.nextId = null
+    captured.counter = 0
+  })
+
+  it('sends an email through the public factory and stores its status', async () => {
+    const email = createEmailService(validConfig)
     const result = await email.sendEmail(validInput)
 
     expect(result.id).toEqual(expect.any(String))
     expect(result.status).toBe('sent')
     expect(result.createdAt).toEqual(expect.any(String))
-  })
 
-  it('retrieves the record for a sent email', async () => {
-    const email = createEmailService(config)
-    const sent = await email.sendEmail(validInput)
-    const record = await email.getEmailStatus(sent.id)
-
-    expect(record?.id).toBe(sent.id)
+    const record = await email.getEmailStatus(result.id)
+    expect(record?.id).toBe(result.id)
     expect(record?.status).toBe('sent')
+    expect(await email.getEmailStatus('does-not-exist')).toBeUndefined()
   })
 
-  it('returns undefined for unknown ids', async () => {
-    const email = createEmailService(config)
-    const record = await email.getEmailStatus('does-not-exist')
-    expect(record).toBeUndefined()
+  it('validates direct configuration at construction with env variable names', () => {
+    const empty = captureError(() =>
+      createEmailService({ host: '', port: 0, user: '', password: '', secure: false }),
+    )
+    expect(empty.code).toBe('configuration_error')
+    expect(empty.message).toContain('SMTP_HOST')
+    expect(empty.message).toContain('SMTP_PORT')
+    expect(empty.message).toContain('SMTP_USER')
+    expect(empty.message).toContain('SMTP_PASSWORD')
+
+    const blankPassword = captureError(() =>
+      createEmailService({ ...validConfig, password: '   ' }),
+    )
+    expect(blankPassword.message).toContain('SMTP_PASSWORD')
+
+    const badPort = captureError(() => createEmailService({ ...validConfig, port: 70000 }))
+    expect(badPort.message).toContain('SMTP_PORT')
+
+    const zeroPort = captureError(() => createEmailService({ ...validConfig, port: 0 }))
+    expect(zeroPort.message).toContain('SMTP_PORT')
+
+    const blankHost = captureError(() => createEmailService({ ...validConfig, host: '   ' }))
+    expect(blankHost.message).toContain('SMTP_HOST')
+
+    const hostSpaces = captureError(() => createEmailService({ ...validConfig, host: 'bad host' }))
+    expect(hostSpaces.message).toContain('SMTP_HOST')
+
+    const badSecure = captureError(() =>
+      createEmailService({
+        ...validConfig,
+        secure: 'maybe' as unknown as boolean,
+      }),
+    )
+    expect(badSecure.message).toContain('SMTP_SECURE')
+
+    const badRequireTls = captureError(() =>
+      createEmailService({
+        ...validConfig,
+        requireTLS: 'sometimes' as unknown as boolean,
+      }),
+    )
+    expect(badRequireTls.message).toContain('SMTP_REQUIRE_TLS')
+    expect(captured.calls).toHaveLength(0)
+  })
+
+  it('parses SMTP booleans strictly and validates env bounds with SMTP_* labels', () => {
+    expect(loadConfig({ ...validEnv, SMTP_SECURE: 'TRUE' }).secure).toBe(true)
+    expect(loadConfig({ ...validEnv, SMTP_SECURE: 'yes' }).secure).toBe(true)
+    expect(loadConfig({ ...validEnv, SMTP_SECURE: '1' }).secure).toBe(true)
+    expect(loadConfig({ ...validEnv, SMTP_SECURE: 'off' }).secure).toBe(false)
+    expect(loadConfig({ ...validEnv, SMTP_SECURE: 'FALSE' }).secure).toBe(false)
+    expect(loadConfig({ ...validEnv, SMTP_REQUIRE_TLS: '1' }).requireTLS).toBe(true)
+    expect(loadConfig({ ...validEnv, SMTP_REQUIRE_TLS: 'no' }).requireTLS).toBe(false)
+    expect(loadConfig({ ...validEnv, SMTP_PORT: ' 2525 ' }).port).toBe(2525)
+    expect(
+      loadConfig({
+        SMTP_HOST: 'localhost',
+        SMTP_USER: 'dev',
+        SMTP_PASSWORD: 'dev',
+      }),
+    ).toMatchObject({ port: 587, secure: false })
+
+    const missing = captureError(() => loadConfig({}))
+    expect(missing.message).toContain('SMTP_HOST')
+    expect(missing.message).toContain('SMTP_USER')
+    expect(missing.message).toContain('SMTP_PASSWORD')
+
+    const badBoolean = captureError(() => loadConfig({ ...validEnv, SMTP_SECURE: 'maybe' }))
+    expect(badBoolean.message).toContain('SMTP_SECURE')
+
+    const badRequireTls = captureError(() =>
+      loadConfig({ ...validEnv, SMTP_REQUIRE_TLS: 'sometimes' }),
+    )
+    expect(badRequireTls.message).toContain('SMTP_REQUIRE_TLS')
+
+    const badPort = captureError(() => loadConfig({ ...validEnv, SMTP_PORT: '70000' }))
+    expect(badPort.message).toContain('SMTP_PORT')
+
+    const zeroPort = captureError(() => loadConfig({ ...validEnv, SMTP_PORT: '0' }))
+    expect(zeroPort.message).toContain('SMTP_PORT')
+
+    const nonNumericPort = captureError(() => loadConfig({ ...validEnv, SMTP_PORT: 'not-a-port' }))
+    expect(nonNumericPort.message).toContain('SMTP_PORT')
+
+    const blankHost = captureError(() => loadConfig({ ...validEnv, SMTP_HOST: '   ' }))
+    expect(blankHost.message).toContain('SMTP_HOST')
+
+    const hostSpaces = captureError(() => loadConfig({ ...validEnv, SMTP_HOST: 'bad host' }))
+    expect(hostSpaces.message).toContain('SMTP_HOST')
+
+    const blankUser = captureError(() => loadConfig({ ...validEnv, SMTP_USER: '   ' }))
+    expect(blankUser.message).toContain('SMTP_USER')
+
+    const blankPassword = captureError(() => loadConfig({ ...validEnv, SMTP_PASSWORD: '   ' }))
+    expect(blankPassword.message).toContain('SMTP_PASSWORD')
+  })
+
+  it('rejects invalid input before calling the transport', async () => {
+    const email = createEmailService(validConfig)
+
+    const badInputs = [
+      { ...validInput, subject: 'Hello\r\nBcc: injected@example.com' },
+      { ...validInput, subject: '' },
+      { ...validInput, to: [] },
+      { ...validInput, from: { address: 'not-an-email' } },
+      { ...validInput, headers: { 'X Bad': 'value' } },
+      {
+        ...validInput,
+        attachments: [{ filename: '../a.txt', contentType: 'text/plain', content: 'aGVsbG8=' }],
+      },
+    ]
+
+    for (const badInput of badInputs) {
+      const error = await email.sendEmail(badInput).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(EmailError)
+      expect((error as EmailError).code).toBe('invalid_request')
+      expect((error as EmailError).issues?.length).toBeGreaterThan(0)
+    }
+
+    expect(captured.calls).toHaveLength(0)
+  })
+
+  it('validates transport responses and preserves typed transport errors', async () => {
+    const email = createEmailService(validConfig)
+    captured.nextId = '   '
+    const invalidId = await email.sendEmail(validInput).catch((e: unknown) => e)
+    expect(invalidId).toBeInstanceOf(EmailError)
+    expect((invalidId as EmailError).code).toBe('provider_invalid_response')
+
+    captured.nextError = new EmailError('SMTP authentication failed', {
+      code: 'provider_rejected',
+      providerStatus: 535,
+    })
+    const rejected = await email.sendEmail(validInput).catch((e: unknown) => e)
+    expect(rejected).toBeInstanceOf(EmailError)
+    expect((rejected as EmailError).code).toBe('provider_rejected')
+    expect((rejected as EmailError).providerStatus).toBe(535)
+    expect(isEmailError(rejected)).toBe(true)
+  })
+
+  it('exports validation schemas and error types from the package entry point', () => {
+    expect(SendEmailInputSchema.safeParse(validInput).success).toBe(true)
+    expect(SendEmailInputSchema.safeParse({ ...validInput, to: [] }).success).toBe(false)
+    expect(EmailAddressSchema.safeParse({ address: 'bad@' }).success).toBe(false)
+    expect(SmtpConfigSchema.safeParse(validConfig).success).toBe(true)
+    expect(SmtpConfigSchema.safeParse({ ...validConfig, port: 0 }).success).toBe(false)
+    expect(AttachmentSchema).toBeDefined()
+    expect(EmailRecordSchema).toBeDefined()
+    expect(SendEmailResultSchema).toBeDefined()
+    expect(typeof EmailError).toBe('function')
   })
 })

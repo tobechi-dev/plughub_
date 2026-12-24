@@ -1,4 +1,11 @@
-import type { EmailRecord, SendEmailInput, SendEmailResult } from './schemas.js'
+import { EmailError } from './errors.js'
+import {
+  type EmailAddress,
+  type EmailRecord,
+  type SendEmailInput,
+  SendEmailInputSchema,
+  type SendEmailResult,
+} from './schemas.js'
 import type { EmailStore } from './store.js'
 import type { OutgoingMail, Transport } from './transport.js'
 
@@ -10,24 +17,48 @@ export interface EmailAdapter {
 export function createAdapter(transport: Transport, store: EmailStore): EmailAdapter {
   return {
     async send(input) {
-      const { id } = await transport.send(toOutgoingMail(input))
-      const now = new Date().toISOString()
+      const parsed = SendEmailInputSchema.safeParse(input)
+      if (!parsed.success) {
+        const issues = parsed.error.issues.map((issue) => ({
+          path: issue.path.join('.') || '(root)',
+          message: issue.message,
+        }))
+        const summary = issues.map((issue) => `${issue.path}: ${issue.message}`).join('; ')
+        throw new EmailError(`Invalid email input: ${summary}`, {
+          code: 'invalid_request',
+          issues,
+        })
+      }
 
+      const { id } = await transport.send(toOutgoingMail(parsed.data))
+      if (typeof id !== 'string' || id.trim() === '') {
+        throw new EmailError('Email provider returned an invalid message id', {
+          code: 'provider_invalid_response',
+        })
+      }
+
+      const timestamp = new Date().toISOString()
       const record: EmailRecord = {
         id,
         status: 'sent',
-        createdAt: now,
-        updatedAt: now,
+        createdAt: timestamp,
+        updatedAt: timestamp,
       }
       store.save(record)
 
-      return { id, status: 'sent', createdAt: now }
+      return { id, status: 'sent', createdAt: timestamp }
     },
 
     async getStatus(id) {
       return store.get(id)
     },
   }
+}
+
+export function formatAddress(addr: EmailAddress): string {
+  if (!addr.name) return addr.address
+  const escaped = addr.name.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  return `"${escaped}" <${addr.address}>`
 }
 
 function toOutgoingMail(input: SendEmailInput): OutgoingMail {
@@ -40,16 +71,13 @@ function toOutgoingMail(input: SendEmailInput): OutgoingMail {
     subject: input.subject,
     text: input.text,
     html: input.html,
-    headers: input.headers,
-    attachments: input.attachments?.map((a) => ({
-      filename: a.filename,
-      contentType: a.contentType,
-      content: a.content,
-      cid: a.contentId,
+    headers: input.headers ? { ...input.headers } : undefined,
+    tags: input.tags ? [...input.tags] : undefined,
+    attachments: input.attachments?.map((attachment) => ({
+      filename: attachment.filename,
+      contentType: attachment.contentType,
+      content: attachment.content,
+      cid: attachment.contentId,
     })),
   }
-}
-
-function formatAddress(addr: { address: string; name?: string }): string {
-  return addr.name ? `"${addr.name}" <${addr.address}>` : addr.address
 }

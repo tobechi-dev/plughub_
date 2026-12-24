@@ -11,7 +11,15 @@ const groups = [
   {
     sourceDir: sharedDir,
     targetDir: 'src',
-    files: ['adapter.ts', 'schemas.ts', 'server.ts', 'store.ts', 'transport.ts'],
+    files: [
+      'adapter.ts',
+      'config-utils.ts',
+      'errors.ts',
+      'schemas.ts',
+      'server.ts',
+      'store.ts',
+      'transport.ts',
+    ],
   },
   {
     sourceDir: join(sharedDir, 'tests'),
