@@ -25,7 +25,12 @@ const groups = [
   {
     sourceDir: join(sharedDir, 'tests'),
     targetDir: 'tests',
-    files: ['contract.test.ts', 'reliability.test.ts', 'helpers/fake-transport.ts'],
+    files: [
+      'contract.test.ts',
+      'reliability.test.ts',
+      'store.test.ts',
+      'helpers/fake-transport.ts',
+    ],
   },
 ]
 

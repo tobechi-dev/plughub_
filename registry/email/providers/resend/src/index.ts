@@ -1,4 +1,9 @@
-export { createAdapter, type EmailAdapter, formatAddress } from './adapter.js'
+export {
+  type AdapterOptions,
+  createAdapter,
+  type EmailAdapter,
+  formatAddress,
+} from './adapter.js'
 export {
   loadConfig,
   type ResendConfig,
@@ -37,6 +42,14 @@ export {
   SendEmailResultSchema,
 } from './schemas.js'
 export { createServer } from './server.js'
-export { createInMemoryStore, type EmailStore } from './store.js'
+export {
+  createInMemoryStore,
+  DEFAULT_STORE_MAX_ENTRIES,
+  DEFAULT_STORE_TTL_MS,
+  type EmailServiceOptions,
+  type EmailStore,
+  type InMemoryEmailStore,
+  type InMemoryStoreOptions,
+} from './store.js'
 export type { OutgoingMail, Transport, TransportSendOptions } from './transport.js'
 export { createResendTransport } from './transports/resend.js'

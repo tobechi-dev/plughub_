@@ -37,12 +37,29 @@ attachments (`filename`, `contentType`, base64 `content`, `contentId` → `cid`)
 mapped to the Nodemailer message. `tags` are accepted by the shared input schema but
 are not mapped to SMTP messages because SMTP has no standard tag header.
 
+## Status records and stores
+
+`sendEmail()` records `status: 'sent'` only after the SMTP server accepts the message.
+The provider does not implement delivered/bounced/complained transitions or emit email
+lifecycle events; `getEmailStatus()` returns the stored record unchanged, and the
+AsyncAPI event contract is future/non-normative.
+
+`createEmailService(config, { store, now })` accepts an injectable `EmailStore` and
+clock. The default `createInMemoryStore()` is bounded and TTL-aware: up to 1000 records,
+24-hour TTL, oldest-first eviction, with `size()` and `prune()` helpers. It is
+process-local: records are lost on restart, and another service instance or process
+cannot see them unless you pass the same `store`. The HTTP server (`src/main.ts`) uses
+its own default in-memory store, so `GET /emails/{id}` returns `404` for unknown,
+expired, evicted, or other-instance records.
+
 ## Timeouts, retries, and cancellation
 
 - `timeoutMs` (default `10000`) is passed to Nodemailer as `connectionTimeout`,
   `greetingTimeout`, and `socketTimeout`, and also bounds each send attempt. On
   timeout, the transporter is closed and `EmailError` is thrown with code
-  `provider_timeout` (`retryable: true`).
+  `provider_timeout` (`retryable: true`). `timeoutMs` bounds each attempt; retries can
+  extend the total wall-clock duration of `sendEmail`, so there is no fixed total
+  deadline.
 - `sendEmail(input, { signal })` and the shorthand `sendEmail(input, signal)` accept
   an `AbortSignal`. Pre-aborted requests fail with code `aborted` before sending;
   aborting in flight closes the transporter and cancels retry backoff.
@@ -74,7 +91,10 @@ The package entry point exports `EmailError`, `isEmailError`, `EmailErrorCode`,
 config and validation schemas (`SmtpConfigSchema`, `SendEmailInputSchema`,
 `EmailAddressSchema`, `AttachmentSchema`), their inferred types, timeout/retry
 defaults (`DEFAULT_TIMEOUT_MS`, `DEFAULT_SMTP_MAX_RETRIES`,
-`DEFAULT_RETRY_BASE_DELAY_MS`), and typed transports for in-process use.
+`DEFAULT_RETRY_BASE_DELAY_MS`), store APIs (`createInMemoryStore`, `EmailStore`,
+`EmailServiceOptions`, `InMemoryStoreOptions`, `DEFAULT_STORE_MAX_ENTRIES`,
+`DEFAULT_STORE_TTL_MS`), and adapter/transport APIs (`createAdapter`,
+`createNodemailerTransport`) for in-process use.
 
 ## Local development
 

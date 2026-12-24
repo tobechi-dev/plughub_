@@ -12,11 +12,11 @@ contracts:
     path: ./asyncapi.yaml
 exports:
   - name: sendEmail
-    description: Send a single transactional email.
-    signature: "(input: SendEmailInput) => Promise<SendEmailResult>"
+    description: Send a single transactional email and record it as sent after provider acceptance.
+    signature: "(input: SendEmailInput, options?: SendEmailOptionsInput) => Promise<SendEmailResult>"
   - name: getEmailStatus
-    description: Retrieve the current status of a sent email.
-    signature: "(id: string) => Promise<EmailRecord>"
+    description: Retrieve the stored status record from the current provider store (best effort; the default store is process-local in-memory).
+    signature: "(id: string) => Promise<EmailRecord | undefined>"
 tags:
   - communication
   - transactional

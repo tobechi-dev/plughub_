@@ -6,9 +6,10 @@ info:
   description: |
     Future / non-normative contract for delivery lifecycle events.
 
-    Current email providers send email and record status `sent`; they do not
-    emit any of these events yet. These channels describe planned work and
-    should not be relied on by applications today.
+    Current email providers do not emit any of these events. They only send
+    email and record status `sent` in a process-local status store, with no
+    lifecycle transitions. These channels and payloads describe planned work
+    and should not be relied on by applications today.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0
