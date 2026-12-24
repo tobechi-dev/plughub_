@@ -2,7 +2,12 @@ openapi: 3.1.0
 info:
   title: Storage Capability
   version: 0.1.0
-  description: A uniform interface for object storage.
+  description: |
+    Future / non-normative HTTP surface. Storage is currently in-process only:
+    `@plughub_/provider-storage-s3` exports `createStorageService` and
+    `loadConfig` and does not ship an HTTP server. These paths describe a
+    possible future HTTP contract and are not served by any provider today.
+  x-plughub-status: future
 paths:
   /buckets/{bucket}/objects:
     post:

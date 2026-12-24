@@ -9,6 +9,7 @@
   "scripts": {
     "build": "turbo run build",
     "lint": "biome check .",
+    "check:email-runtime": "node scripts/sync-email-runtime.mjs --check",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
     "format": "biome format --write .",
