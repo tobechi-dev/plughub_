@@ -8,6 +8,7 @@ export interface OutgoingMail {
   text?: string
   html?: string
   headers?: Record<string, string>
+  tags?: string[]
   attachments?: Array<{
     filename: string
     contentType: string

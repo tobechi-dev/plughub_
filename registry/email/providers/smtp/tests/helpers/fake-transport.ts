@@ -2,7 +2,7 @@ import type { OutgoingMail, Transport } from '../../src/transport.js'
 
 export interface FakeTransport extends Transport {
   sent: OutgoingMail[]
-  failNext: Error | null
+  failNext: unknown
 }
 
 export function createFakeTransport(): FakeTransport {

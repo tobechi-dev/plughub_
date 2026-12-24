@@ -1,5 +1,5 @@
 import { createAdapter, type EmailAdapter } from './adapter.js'
-import type { ResendConfig } from './config.js'
+import { type ResendConfig, resolveResendConfig } from './config.js'
 import type { EmailRecord, SendEmailInput, SendEmailResult } from './schemas.js'
 import { createInMemoryStore } from './store.js'
 import { createResendTransport } from './transports/resend.js'
@@ -10,7 +10,8 @@ export interface EmailService {
 }
 
 export function createEmailService(config: ResendConfig): EmailService {
-  const transport = createResendTransport(config)
+  const resolved = resolveResendConfig(config)
+  const transport = createResendTransport(resolved)
   const adapter: EmailAdapter = createAdapter(transport, createInMemoryStore())
 
   return {
