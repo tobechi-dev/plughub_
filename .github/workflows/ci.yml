@@ -29,6 +29,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Check shared email runtime
+        run: pnpm check:email-runtime
+
       - name: Typecheck
         run: pnpm typecheck
 

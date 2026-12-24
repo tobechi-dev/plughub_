@@ -4,11 +4,11 @@ info:
   title: Email Capability Events
   version: 0.1.0
   description: |
-    Delivery lifecycle events emitted by email providers.
+    Future / non-normative contract for delivery lifecycle events.
 
-    Providers must emit `email.sent` and `email.delivered` at minimum.
-    `email.bounced` and `email.complained` are required for production
-    use, since consumers need them to maintain list hygiene.
+    Current email providers send email and record status `sent`; they do not
+    emit any of these events yet. These channels describe planned work and
+    should not be relied on by applications today.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0
