@@ -4,12 +4,18 @@ info:
   title: Email Capability
   version: 0.1.0
   description: |
-    A uniform interface for sending transactional emails and inspecting
-    their delivery lifecycle.
+    A uniform interface for sending transactional emails and looking up
+    their stored status record.
 
-    Providers that implement this capability must expose these operations
-    with the same request and response shapes. This allows applications to
-    swap providers without changing code.
+    Providers that implement this capability expose these operations with
+    the same request and response shapes. Current providers implement
+    send-only status tracking: records are created with status `sent` after
+    the provider accepts the message and never transition to other
+    statuses, and no lifecycle events are emitted.
+
+    The default status store is process-local and in-memory (bounded to
+    1000 records with a 24-hour TTL, lost on restart). See the capability
+    README for store injection, TTL/eviction details, and limitations.
   license:
     name: Apache-2.0
     url: https://www.apache.org/licenses/LICENSE-2.0
@@ -36,7 +42,7 @@ paths:
               $ref: "./schemas.yaml#/$defs/SendEmailInput"
       responses:
         "202":
-          description: Email accepted for delivery
+          description: Email accepted by the provider and recorded as sent in the status store
           content:
             application/json:
               schema:
@@ -75,7 +81,7 @@ paths:
   /emails/{id}:
     get:
       operationId: getEmailStatus
-      summary: Get the current status of a sent email
+      summary: Get the stored status record for a sent email
       tags: [Emails]
       parameters:
         - name: id
@@ -85,19 +91,19 @@ paths:
             type: string
       responses:
         "200":
-          description: The email's current state
+          description: The email's stored record (status is currently always sent)
           content:
             application/json:
               schema:
                 $ref: "./schemas.yaml#/$defs/EmailRecord"
         "404":
-          description: Unknown email
+          description: Unknown, expired, or evicted email in this server instance's store
           content:
             application/json:
               schema:
                 $ref: "./schemas.yaml#/$defs/Error"
         "500":
-          description: Provider error
+          description: Status store lookup failed
           content:
             application/json:
               schema:

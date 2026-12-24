@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AttachmentSchema,
   createEmailService,
+  createInMemoryStore,
   DEFAULT_RETRY_BASE_DELAY_MS,
   DEFAULT_SMTP_MAX_RETRIES,
+  DEFAULT_STORE_MAX_ENTRIES,
+  DEFAULT_STORE_TTL_MS,
   DEFAULT_TIMEOUT_MS,
   EmailAddressSchema,
   EmailError,
@@ -289,6 +292,49 @@ describe('createEmailService (SMTP)', () => {
     expect(isEmailError(rejected)).toBe(true)
   })
 
+  it('keeps default status records isolated to each service instance', async () => {
+    const first = createEmailService(validConfig)
+    const second = createEmailService(validConfig)
+
+    const result = await first.sendEmail(validInput)
+
+    expect(await first.getEmailStatus(result.id)).toMatchObject({ id: result.id, status: 'sent' })
+    expect(await second.getEmailStatus(result.id)).toBeUndefined()
+  })
+
+  it('shares records across service instances that inject the same store', async () => {
+    const store = createInMemoryStore()
+    const first = createEmailService(validConfig, { store })
+    const second = createEmailService(validConfig, { store })
+
+    const result = await first.sendEmail(validInput)
+
+    expect(await second.getEmailStatus(result.id)).toMatchObject({
+      id: result.id,
+      status: 'sent',
+    })
+    expect(store.size()).toBe(1)
+  })
+
+  it('accepts an injectable bounded/TTL store and injectable clock', async () => {
+    let storeNow = 10_000
+    let serviceNow = new Date('2026-01-01T00:00:00.000Z')
+    const store = createInMemoryStore({ maxEntries: 1, ttlMs: 1000, now: () => storeNow })
+    const email = createEmailService(validConfig, { store, now: () => serviceNow })
+
+    const first = await email.sendEmail(validInput)
+    serviceNow = new Date('2026-01-01T00:00:01.000Z')
+    const second = await email.sendEmail(validInput)
+    expect(first.createdAt).toBe('2026-01-01T00:00:00.000Z')
+    expect(second.createdAt).toBe('2026-01-01T00:00:01.000Z')
+    expect(store.size()).toBe(1)
+    expect(await email.getEmailStatus(first.id)).toBeUndefined()
+    expect((await email.getEmailStatus(second.id))?.id).toBe(second.id)
+
+    storeNow += 2000
+    expect(await email.getEmailStatus(second.id)).toBeUndefined()
+  })
+
   it('exports validation schemas and error types from the package entry point', () => {
     expect(SendEmailInputSchema.safeParse(validInput).success).toBe(true)
     expect(SendEmailInputSchema.safeParse({ ...validInput, to: [] }).success).toBe(false)
@@ -302,6 +348,8 @@ describe('createEmailService (SMTP)', () => {
     expect(DEFAULT_TIMEOUT_MS).toBe(10_000)
     expect(DEFAULT_SMTP_MAX_RETRIES).toBe(0)
     expect(DEFAULT_RETRY_BASE_DELAY_MS).toBe(200)
+    expect(DEFAULT_STORE_MAX_ENTRIES).toBe(1000)
+    expect(DEFAULT_STORE_TTL_MS).toBe(24 * 60 * 60 * 1000)
     expect(AttachmentSchema).toBeDefined()
     expect(EmailRecordSchema).toBeDefined()
     expect(SendEmailResultSchema).toBeDefined()

@@ -6,7 +6,7 @@ import type {
   SendEmailOptionsInput,
   SendEmailResult,
 } from './schemas.js'
-import { createInMemoryStore } from './store.js'
+import { type EmailServiceOptions, resolveEmailStore } from './store.js'
 import { createNodemailerTransport } from './transports/nodemailer.js'
 
 export interface EmailService {
@@ -23,10 +23,15 @@ export interface EmailService {
  *
  * For polyglot setups or service isolation, run the HTTP service instead.
  */
-export function createEmailService(config: SmtpConfig): EmailService {
+export function createEmailService(
+  config: SmtpConfig,
+  options: EmailServiceOptions = {},
+): EmailService {
   const resolved = resolveSmtpConfig(config)
   const transport = createNodemailerTransport(resolved)
-  const adapter: EmailAdapter = createAdapter(transport, createInMemoryStore())
+  const adapter: EmailAdapter = createAdapter(transport, resolveEmailStore(options), {
+    now: options.now,
+  })
 
   return {
     sendEmail: (input, sendOptions) => adapter.send(input, sendOptions),

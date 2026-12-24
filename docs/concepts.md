@@ -10,7 +10,7 @@ Each capability lives in `registry/<id>/` with a `capability.yaml` manifest, one
 
 ## Contract
 
-A contract is the interface your application codes against. Email ships an OpenAPI document for its HTTP surface and an AsyncAPI document that specifies intended delivery events. The current email providers do not emit those events yet, so treat the AsyncAPI document as a contract for future work. Storage ships an OpenAPI document.
+A contract is the interface your application codes against. Email ships an OpenAPI document for its HTTP surface and an AsyncAPI document describing intended, not-yet-implemented delivery events. Current email providers implement send-only status tracking: after the provider accepts a message they record it with status `sent` in a process-local status store, and they do not emit lifecycle events or transition records to other statuses. Treat the AsyncAPI document as future work. Storage ships an OpenAPI document.
 
 The contract is the seam. It describes request and response shapes, status codes, and error cases without naming a vendor. When a provider implements the contract, it can be replaced by another provider that implements the same contract.
 
@@ -32,7 +32,7 @@ The email scaffold ships an HTTP server as well as the in-process service. Stora
 
 ## Adapter
 
-Inside a provider, the adapter is the code that translates the contract into the vendor's API. The email providers split this into an adapter, a transport, and a store. The adapter handles contract shapes. The transport talks to Resend or to an SMTP server.
+Inside a provider, the adapter is the code that translates the contract into the vendor's API. The email providers split this into an adapter, a transport, and a store. The adapter handles contract shapes. The transport talks to Resend or to an SMTP server. The store keeps `EmailRecord` status entries: email adapters record only `sent` after provider acceptance, never update records, and never emit events. The default in-memory store is bounded to 1000 records with a 24-hour TTL, evicts the oldest record first, and is process-local — another service instance, process, or the HTTP server cannot see its records unless you inject the same store. `createEmailService(config, { store, now })` accepts a custom `EmailStore` implementation and clock.
 
 Adapters are an internal detail of a provider, but they explain the promise: two providers can look completely different underneath while exposing the same contract to your app.
 
@@ -57,7 +57,7 @@ The contract shapes stay the same. What changes depends on how you consume the p
 
 Run `backend/email` as a process. Your app calls `POST /emails` and reads `GET /emails/:id`. The request and response shapes come from the contract.
 
-Swapping providers means removing the generated directory, scaffolding the other provider, setting its environment variables, and restarting. The calling code does not change. Storage has no HTTP server, so this option is email-only.
+Swapping providers means removing the generated directory, scaffolding the other provider, setting its environment variables, and restarting. The calling code does not change. Status records live in the HTTP service's own process-local in-memory store, so they are lost on restart or when you swap providers. Storage has no HTTP server, so this option is email-only.
 
 ### In-process service
 
@@ -68,7 +68,7 @@ You can import from scaffolded source (`./backend/email/src/index.js` or `./back
 - **Scaffold mode:** remove `backend/email`, scaffold the other provider, and update the config values. The import path stays `./backend/email/src/index.js`.
 - **Library mode:** install the other provider package, change the import specifier, and update the environment variables or config object. Your lockfile records the package change.
 
-The service methods stay the same: `sendEmail` and `getEmailStatus` for email, `uploadFile`, `getDownloadUrl`, and `deleteFile` for storage. The provider configuration shape changes: Resend takes `{ apiKey }`, SMTP takes `{ host, port, user, password, secure? }`, and S3 takes `{ endpoint, accessKeyId, secretAccessKey, region? }`.
+The service methods stay the same: `sendEmail` and `getEmailStatus` for email, `uploadFile`, `getDownloadUrl`, and `deleteFile` for storage. The provider configuration shape changes: Resend takes `{ apiKey }`, SMTP takes `{ host, port, user, password, secure? }`, and S3 takes `{ endpoint, accessKeyId, secretAccessKey, region? }`. For email, `getEmailStatus` reads from the provider's store, which is a process-local in-memory store by default; pass a shared `store` option to `createEmailService` if multiple instances or processes need the same status records, or supply your own store implementation for persistence.
 
 Pick the HTTP service when you want the contract to be the only runtime dependency and another process is acceptable. Pick the in-process service, scaffolded or from npm, when you want everything in one Node process.
 

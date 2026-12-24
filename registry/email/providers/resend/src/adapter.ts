@@ -16,7 +16,16 @@ export interface EmailAdapter {
   getStatus(id: string): Promise<EmailRecord | undefined>
 }
 
-export function createAdapter(transport: Transport, store: EmailStore): EmailAdapter {
+export interface AdapterOptions {
+  now?: () => Date
+}
+
+export function createAdapter(
+  transport: Transport,
+  store: EmailStore,
+  options: AdapterOptions = {},
+): EmailAdapter {
+  const now = options.now ?? (() => new Date())
   return {
     async send(input, options) {
       const parsed = SendEmailInputSchema.safeParse(input)
@@ -44,7 +53,7 @@ export function createAdapter(transport: Transport, store: EmailStore): EmailAda
         })
       }
 
-      const timestamp = new Date().toISOString()
+      const timestamp = now().toISOString()
       const record: EmailRecord = {
         id,
         status: 'sent',

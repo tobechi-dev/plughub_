@@ -28,6 +28,10 @@ $defs:
 
   EmailStatus:
     type: string
+    description: >-
+      Current providers only produce `sent` after the provider accepts a
+      message. Other values are reserved for future lifecycle tracking and are
+      not produced or stored today.
     enum: [queued, sent, delivered, bounced, complained, failed]
 
   SendEmailInput:
@@ -92,8 +96,10 @@ $defs:
           updatedAt:
             type: string
             format: date-time
+            description: Currently equal to createdAt because stored records are not updated after creation.
           error:
             type: object
+            description: Reserved for future failed-delivery records; not produced by current providers.
             properties:
               code:
                 type: string
@@ -102,6 +108,7 @@ $defs:
 
   EmailEvent:
     type: object
+    description: Future/non-normative delivery event; current providers do not emit events.
     required: [type, data, occurredAt]
     properties:
       type:
@@ -127,6 +134,6 @@ $defs:
         properties:
           code:
             type: string
-            description: Machine-readable error code such as invalid_request, provider_rejected, provider_unavailable, provider_timeout, aborted, or provider_error
+            description: Machine-readable error code such as invalid_json, invalid_request, aborted, not_found, provider_rejected, provider_unavailable, provider_timeout, provider_error, or internal_error
           message:
             type: string

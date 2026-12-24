@@ -49,10 +49,27 @@ the transport. Every schema field is mapped to the Resend API:
 `content` is base64-encoded, as required by the Resend API and the shared schema.
 Addresses with display names are quoted and escaped per RFC 5322.
 
+## Status records and stores
+
+`sendEmail()` records `status: 'sent'` only after Resend accepts the message. The
+provider does not implement delivered/bounced/complained transitions or emit email
+lifecycle events; `getEmailStatus()` returns the stored record unchanged, and the
+AsyncAPI event contract is future/non-normative.
+
+`createEmailService(config, { store, now })` accepts an injectable `EmailStore` and
+clock. The default `createInMemoryStore()` is bounded and TTL-aware: up to 1000 records,
+24-hour TTL, oldest-first eviction, with `size()` and `prune()` helpers. It is
+process-local: records are lost on restart, and another service instance or process
+cannot see them unless you pass the same `store`. The HTTP server (`src/main.ts`) uses
+its own default in-memory store, so `GET /emails/{id}` returns `404` for unknown,
+expired, evicted, or other-instance records.
+
 ## Timeouts, retries, and cancellation
 
 - Each request attempt is aborted after `timeoutMs` (default `10000`) and throws
-  `EmailError` with code `provider_timeout` (`retryable: true`).
+  `EmailError` with code `provider_timeout` (`retryable: true`). `timeoutMs` bounds
+  each attempt; retries and `Retry-After` waits can extend the total wall-clock
+  duration of `sendEmail`, so there is no fixed total deadline.
 - `sendEmail(input, { signal })` and the shorthand `sendEmail(input, signal)` accept
   an `AbortSignal`. An already-aborted request fails with code `aborted` before
   calling `fetch`; aborting in flight cancels the request and any retry backoff.
@@ -85,7 +102,10 @@ The package entry point exports `EmailError`, `isEmailError`, `EmailErrorCode`,
 config and validation schemas (`ResendConfigSchema`, `SendEmailInputSchema`,
 `EmailAddressSchema`, `AttachmentSchema`), their inferred types, timeout/retry
 defaults (`DEFAULT_TIMEOUT_MS`, `DEFAULT_MAX_RETRIES`,
-`DEFAULT_RETRY_BASE_DELAY_MS`), and typed transports for in-process use.
+`DEFAULT_RETRY_BASE_DELAY_MS`), store APIs (`createInMemoryStore`, `EmailStore`,
+`EmailServiceOptions`, `InMemoryStoreOptions`, `DEFAULT_STORE_MAX_ENTRIES`,
+`DEFAULT_STORE_TTL_MS`), and adapter/transport APIs (`createAdapter`,
+`createResendTransport`) for in-process use.
 
 ## Local development
 
