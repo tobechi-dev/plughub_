@@ -1,6 +1,6 @@
 {
   "name": "@plughub_/core",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Core schemas and manifest parsing for Plughub.",
   "repository": {
     "type": "git",

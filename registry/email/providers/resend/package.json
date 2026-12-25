@@ -1,6 +1,6 @@
 {
   "name": "@plughub_/provider-email-resend",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Resend email provider for Plughub.",
   "repository": {
     "type": "git",

@@ -1,6 +1,6 @@
 {
   "name": "@plughub_/provider-email-smtp",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "SMTP email provider for Plughub.",
   "repository": {
     "type": "git",
