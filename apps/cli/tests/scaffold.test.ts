@@ -172,11 +172,55 @@ describe('scaffoldProvider', () => {
     ).rejects.toThrow(/already exists/)
   })
 
-  it('overwrites the target directory when force is true', async () => {
+  it('throws a TARGET_EXISTS scaffold error when the target directory already exists', async () => {
     await scaffoldProvider({ providerDir, targetDir, capability, provider })
     await expect(
-      scaffoldProvider({ providerDir, targetDir, capability, provider, force: true }),
-    ).resolves.toBeDefined()
+      scaffoldProvider({ providerDir, targetDir, capability, provider }),
+    ).rejects.toMatchObject({ name: 'ScaffoldError', code: 'TARGET_EXISTS' })
+  })
+
+  it('cleans stale files and preserves .env when forcing the same provider', async () => {
+    await scaffoldProvider({ providerDir, targetDir, capability, provider })
+    await writeFile(join(targetDir, '.env'), 'SMTP_HOST=custom.example\n')
+    await writeFile(join(targetDir, 'src', 'stale.ts'), 'export const stale = true\n')
+
+    const result = await scaffoldProvider({
+      providerDir,
+      targetDir,
+      capability,
+      provider,
+      force: true,
+    })
+
+    expect(await readFile(join(targetDir, '.env'), 'utf8')).toBe('SMTP_HOST=custom.example\n')
+    await expect(readFile(join(targetDir, 'src', 'stale.ts'), 'utf8')).rejects.toThrow()
+    await expect(readFile(join(targetDir, '.env.bak'), 'utf8')).rejects.toThrow()
+    expect(result.filesCopied.some((entry) => entry.endsWith('.bak'))).toBe(false)
+  })
+
+  it('backs up .env and refreshes it when forcing a provider switch', async () => {
+    await scaffoldProvider({ providerDir, targetDir, capability, provider })
+    const providerMetaPath = join(targetDir, 'backkit.json')
+    const providerMeta = JSON.parse(await readFile(providerMetaPath, 'utf8')) as Record<
+      string,
+      unknown
+    >
+    await writeFile(providerMetaPath, JSON.stringify({ ...providerMeta, provider: 'resend' }))
+    await writeFile(join(targetDir, '.env'), 'RESEND_API_KEY=user-value\n')
+    await writeFile(join(targetDir, 'src', 'stale-resend.ts'), 'stale\n')
+
+    const result = await scaffoldProvider({
+      providerDir,
+      targetDir,
+      capability,
+      provider,
+      force: true,
+    })
+
+    expect(await readFile(join(targetDir, '.env.bak'), 'utf8')).toBe('RESEND_API_KEY=user-value\n')
+    expect(await readFile(join(targetDir, '.env'), 'utf8')).toBe('SMTP_HOST=localhost\n')
+    await expect(readFile(join(targetDir, 'src', 'stale-resend.ts'), 'utf8')).rejects.toThrow()
+    expect(result.filesCopied.some((entry) => entry.endsWith('.env.bak'))).toBe(true)
   })
 })
 

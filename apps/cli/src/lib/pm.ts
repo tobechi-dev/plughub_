@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 export type PackageManager = 'pnpm' | 'npm' | 'yarn' | 'bun'
 
@@ -12,13 +12,20 @@ export async function detectPackageManager(dir: string): Promise<PackageManager>
     { pm: 'npm', file: 'package-lock.json' },
   ]
 
-  for (const check of checks) {
-    try {
-      await stat(join(dir, check.file))
-      return check.pm
-    } catch {
-      // Continue searching
+  let current = resolve(dir)
+  while (true) {
+    for (const check of checks) {
+      try {
+        await stat(join(current, check.file))
+        return check.pm
+      } catch {
+        // Continue searching this directory and then walk up.
+      }
     }
+
+    const parent = dirname(current)
+    if (parent === current) break
+    current = parent
   }
 
   return 'npm' // Fallback

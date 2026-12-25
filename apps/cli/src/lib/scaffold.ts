@@ -1,4 +1,4 @@
-import { chmod, copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import type { CapabilityManifest, ProviderManifest } from '@plughub_/core'
 
@@ -36,19 +36,36 @@ export interface ScaffoldResult {
 }
 
 export class ScaffoldError extends Error {
-  constructor(message: string) {
+  readonly code: 'TARGET_EXISTS' | 'SCAFFOLD_FAILED'
+
+  constructor(message: string, code: 'TARGET_EXISTS' | 'SCAFFOLD_FAILED' = 'SCAFFOLD_FAILED') {
     super(message)
     this.name = 'ScaffoldError'
+    this.code = code
   }
 }
 
 export async function scaffoldProvider(options: ScaffoldOptions): Promise<ScaffoldResult> {
   const { providerDir, targetDir, capability, provider, force = false } = options
+  const targetExists = await pathExists(targetDir)
 
-  if (!force && (await pathExists(targetDir))) {
+  if (!force && targetExists) {
     throw new ScaffoldError(
       `${targetDir} already exists.\nRemove it first, or re-run with --force to overwrite.`,
+      'TARGET_EXISTS',
     )
+  }
+
+  let previousEnv: string | null = null
+  let previousProvider: string | undefined
+  if (targetExists && force) {
+    previousProvider = await readInstalledProvider(targetDir)
+    try {
+      previousEnv = await readFile(join(targetDir, '.env'), 'utf8')
+    } catch {
+      previousEnv = null
+    }
+    await rm(targetDir, { recursive: true, force: true })
   }
 
   await mkdir(targetDir, { recursive: true })
@@ -59,10 +76,20 @@ export async function scaffoldProvider(options: ScaffoldOptions): Promise<Scaffo
   const envExamplePath = join(targetDir, '.env.example')
   const envPath = join(targetDir, '.env')
 
-  if ((await pathExists(envExamplePath)) && !(await pathExists(envPath))) {
+  if (await pathExists(envExamplePath)) {
     await copyFile(envExamplePath, envPath)
     await chmod(envPath, 0o600).catch(() => undefined)
     filesCopied.push(relative(process.cwd(), envPath))
+  }
+
+  if (previousEnv !== null) {
+    if (previousProvider === provider.id) {
+      await writeFile(envPath, previousEnv, { mode: 0o600 })
+    } else {
+      const backupPath = join(targetDir, '.env.bak')
+      await writeFile(backupPath, previousEnv, { mode: 0o600 })
+      filesCopied.push(relative(process.cwd(), backupPath))
+    }
   }
 
   await writeGeneratedPackageJson({
@@ -98,6 +125,16 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
+async function readInstalledProvider(targetDir: string): Promise<string | undefined> {
+  try {
+    const raw = await readFile(join(targetDir, 'backkit.json'), 'utf8')
+    const parsed = JSON.parse(raw) as { provider?: unknown }
+    return typeof parsed.provider === 'string' ? parsed.provider : undefined
+  } catch {
+    return undefined
+  }
+}
+
 async function copyDirectory(source: string, target: string, collected: string[]): Promise<void> {
   const entries = await readdir(source, { withFileTypes: true })
 
@@ -125,7 +162,7 @@ function shouldSkip(name: string): boolean {
   return false
 }
 
-async function readProviderDependencies(providerDir: string): Promise<string[]> {
+export async function readProviderDependencies(providerDir: string): Promise<string[]> {
   try {
     const raw = await readFile(join(providerDir, 'package.json'), 'utf8')
     const pkg = JSON.parse(raw) as { dependencies?: Record<string, string> }

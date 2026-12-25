@@ -12,11 +12,35 @@ error: could not find a registry.
 
 `backkit` looks for `BACKKIT_REGISTRY`, then walks up from the current directory looking for a `registry/` folder, then falls back to the registry bundled in the published package.
 
-If you installed from npm, reinstall the package. If you are running from a checkout, run the command inside the repository or point the variable at the registry:
+If `BACKKIT_REGISTRY` is set but does not point to a valid registry, the command exits with an `INVALID_REGISTRY` error instead of falling back:
+
+```text
+error: BACKKIT_REGISTRY is not a valid registry: /nonexistent
+Set BACKKIT_REGISTRY to a directory containing at least one <capability>/capability.yaml file, or unset it.
+```
+
+Unset the variable or point it at a real registry:
 
 ```bash
 BACKKIT_REGISTRY=/path/to/plughub_/registry npx @plughub_/backkit list
 ```
+
+If you installed from npm and did not set `BACKKIT_REGISTRY`, reinstall the package. If you are running from a checkout, run the command inside the repository or point the variable at the registry.
+
+## `backkit init` requires an interactive terminal
+
+```text
+error: `backkit init` requires an interactive terminal.
+Use `backkit add <capability> --provider <id>` for non-interactive setup.
+```
+
+`init` is an interactive wizard and needs a TTY on stdin and stdout. In a non-interactive shell it exits `1` before creating any files. Use `add` with explicit flags instead:
+
+```bash
+npx @plughub_/backkit add email --provider resend --no-install
+```
+
+Use `--no-install` or `--json` so `add` does not try to prompt for dependency installation. Without either flag, a non-TTY `add` also exits `1` with a `NON_INTERACTIVE` error before writing files.
 
 ## The target directory already exists
 
@@ -34,7 +58,13 @@ rm -rf backend/email
 npx @plughub_/backkit add email --provider smtp
 ```
 
-`--force` copies over the directory but does not delete files that are no longer part of the provider. When switching providers, remove the directory first so stale transport files do not stay behind.
+Or pass `--force` to delete the directory and regenerate it:
+
+```bash
+npx @plughub_/backkit add email --provider smtp --force
+```
+
+`--force` removes stale provider files before copying the new scaffold. If you regenerate with the same provider, an existing `.env` is preserved. If you switch providers, the old `.env` is saved to `.env.bak` and a fresh `.env` is created from the new provider's `.env.example`. Other local edits in the directory are discarded, so commit or back them up first.
 
 ## A capability has more than one provider
 
@@ -67,7 +97,7 @@ Or pass a config object directly to `createEmailService` or `createStorageServic
 const email = createEmailService({ apiKey: process.env.RESEND_API_KEY! })
 ```
 
-The scaffolded email provider scripts (`pnpm dev`, `pnpm start`) already pass `--env-file=.env`. An npm package cannot load `.env` for your app; that is the application's job.
+The scaffolded email provider scripts (`dev` and `start`) already pass `--env-file=.env`; run them from `backend/email` using the command printed by the CLI for your package manager. An npm package cannot load `.env` for your app; that is the application's job.
 
 ## Library mode: no backend directory is created
 
@@ -95,23 +125,25 @@ Dependencies install inside `backend/<capability>`, not at the project root. If 
 
 ```bash
 cd backend/email
-pnpm install
+npm install
 ```
 
-The generated `package.json` is a normal package manifest, so any package manager can install and run it. Use whichever one your project already uses.
+Use `pnpm install`, `yarn install`, or `bun install` instead if that is your package manager. `backkit` detects the package manager from the nearest lockfile (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lockb`, or `bun.lock`) walking up from the current directory, falling back to `npm`. The generated `package.json` is a normal package manifest, so any package manager can install and run it.
 
-## The CLI told me to run `pnpm dev`
+## The CLI printed a different package manager than I use
 
-The generated setup guidance prints `pnpm dev` as an example. Use the equivalent command for your package manager:
+The setup guidance uses the package manager `backkit` detected from the nearest lockfile walking up from the directory where you ran the command. If no lockfile was found in the current directory or any parent, it falls back to `npm`. Run the command from inside your project or add the lockfile at the project root if detection picked the wrong one.
 
-| Package manager | Command       |
+The commands map to:
+
+| Package manager | Run command   |
 | --------------- | ------------- |
 | pnpm            | `pnpm dev`    |
 | npm             | `npm run dev` |
 | yarn            | `yarn dev`    |
 | bun             | `bun run dev` |
 
-Run it from `backend/<capability>`, where the provider's `package.json` lives.
+Run it from `backend/<capability>`, where the provider's `package.json` lives. Library-only providers such as S3 have no `dev` script and the CLI prints in-process usage instead.
 
 ## SMTP messages do not arrive
 
@@ -149,7 +181,7 @@ S3_ENDPOINT=http://localhost:9000
 
 The S3 provider validates the endpoint, access key, and secret before it creates a client. Check that the bucket exists and that the credentials have permission for the operation you are calling.
 
-A scaffold copies `.env.example` to `backend/storage/.env`, so edit that file or export the same variables in the shell that starts your app:
+The S3 scaffold ships `.env.example` and copies it to `backend/storage/.env`, so edit that file or export the same variables in the shell that starts your app:
 
 ```dotenv
 S3_ENDPOINT=http://localhost:9000
@@ -168,29 +200,11 @@ The email providers implement the contract's HTTP routes, so an app can depend o
 
 If you need the contract file in your repository, copy it from the registry and commit it with your code. Treat it as the version you tested against.
 
-## `backkit --version` prints `0.0.0`
-
-The version string is hardcoded in the current CLI build, so it does not reflect the published package version. Check npm instead:
-
-```bash
-npm view @plughub_/backkit version
-```
-
-The scaffold's `backkit.json` records the capability and provider versions, not the CLI version. This is a known bug, not a problem with your install.
-
-## `init` asks whether you are inside the Plughub monorepo
-
-That error message is too specific. It appears whenever `init` cannot find a registry, including a broken npm install or a project outside the repository. If you installed from npm, reinstall `@plughub_/backkit`. If you are working from a checkout, run the command inside the repository or set `BACKKIT_REGISTRY`:
-
-```bash
-BACKKIT_REGISTRY=/path/to/plughub_/registry npx @plughub_/backkit list
-```
-
 ## I edited the generated code and want to update
 
-There is no upgrade command. Remove the generated directory and scaffold again to pick up a newer registry version, or pass `--force` to copy over it without deleting stale files.
+There is no upgrade command. Remove the generated directory and scaffold again to pick up a newer registry version, or pass `--force` to delete and regenerate it. `--force` preserves `.env` when the provider is unchanged; when switching providers it backs up the old `.env` to `.env.bak` and writes a fresh one. All other edits inside `backend/<capability>` are discarded.
 
-Keep local changes in a separate module that wraps the generated service, or commit the generated directory and merge updates by hand. Removing and re-scaffolding is the supported path, and it will discard edits inside `backend/<capability>`.
+Keep local changes in a separate module that wraps the generated service, or commit the generated directory and merge updates by hand. Removing and re-scaffolding, or using `--force`, is the supported update path.
 
 Library installs update through your package manager instead. Pin the package version in `package.json` and read the changelog before upgrading. Do not edit files in `node_modules`; keep custom logic in your own module around the imported service.
 

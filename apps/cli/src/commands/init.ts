@@ -3,10 +3,12 @@ import { join, resolve } from 'node:path'
 import * as p from '@clack/prompts'
 import type { ProviderManifest } from '@plughub_/core'
 import type { Command } from 'commander'
+import { CliError } from '../lib/errors.js'
 import { installDependencies } from '../lib/install.js'
 import { detectPackageManager } from '../lib/pm.js'
 import { findRegistryRoot, loadCapabilities } from '../lib/registry.js'
 import { ScaffoldError, scaffoldProvider } from '../lib/scaffold.js'
+import { isInteractiveTerminal } from '../lib/terminal.js'
 
 export function registerInitCommand(program: Command): void {
   program
@@ -18,13 +20,20 @@ export function registerInitCommand(program: Command): void {
 }
 
 async function runInit(): Promise<void> {
-  p.intro("Welcome to Plughub! Let's set up your backend.")
+  if (!isInteractiveTerminal()) {
+    throw new CliError('NON_INTERACTIVE', '`backkit init` requires an interactive terminal.', {
+      hint: 'Use `backkit add <capability> --provider <id>` for non-interactive setup.',
+    })
+  }
 
   const registryRoot = await findRegistryRoot()
   if (!registryRoot) {
-    p.cancel('Could not find a registry. Are you inside the Plughub monorepo?')
-    process.exit(1)
+    throw new CliError('REGISTRY_NOT_FOUND', 'could not find a registry.', {
+      hint: 'run from inside the Plughub repo, or set BACKKIT_REGISTRY.',
+    })
   }
+
+  p.intro("Welcome to Plughub! Let's set up your backend.")
 
   const capabilities = await loadCapabilities(registryRoot)
 
@@ -144,7 +153,7 @@ async function runInit(): Promise<void> {
       }
     } else {
       p.log.info(
-        'Skipped installation. Install dependencies manually in each generated backend/* directory.',
+        `Skipped installation. Run \`cd backend/<capability> && ${pm} install\` in each generated directory.`,
       )
     }
   }

@@ -39,11 +39,11 @@ npx @plughub_/backkit add email --provider resend
 npx @plughub_/backkit list
 ```
 
-`add` writes into `./backend/<capability>`, copies `.env.example` to `.env` when the provider ships one and `.env` does not exist, and offers to install the provider's dependencies. Email ships an `.env.example`; S3 does not, so create `backend/storage/.env` yourself. Configure the values, then start the provider:
+`add` writes into `./backend/<capability>`, copies `.env.example` to `.env` when the provider ships one, and offers to install the provider's dependencies using the package manager detected from the nearest lockfile (falling back to `npm`). Email and S3 both ship an `.env.example`. In a non-interactive shell, pass `--no-install` (or `--json`) to skip the install prompt. Configure the values, then start the email provider:
 
 ```bash
 cd backend/email
-pnpm dev
+pnpm dev # or npm run dev / yarn dev / bun run dev
 ```
 
 The email providers implement `POST /emails`, `GET /emails/:id`, and `GET /health` on port `8787` by default. The generated source also exports `createEmailService` and `loadConfig` for in-process use. Storage exports `createStorageService` and `loadConfig` and does not ship an HTTP server yet.

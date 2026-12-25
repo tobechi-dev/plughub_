@@ -40,14 +40,14 @@ Adapters are an internal detail of a provider, but they explain the promise: two
 
 Every provider is available two ways. Both use the same provider implementation and the same contract.
 
-|               | Scaffold (code generation)                                                                                       | Library (npm package)                                                                     |
-| ------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Get it        | `npx @plughub_/backkit add <capability> --provider <provider>`                                                   | `npm install @plughub_/provider-<capability>-<provider>`                                  |
-| Result        | Editable TypeScript source, `package.json`, configuration files, and `backkit.json` in `./backend/<capability>/` | An npm dependency in `node_modules`; no generated directory                               |
-| Configuration | `.env` in the generated directory when `.env.example` ships; create it yourself for S3                           | `loadConfig()` reads `process.env`; load `.env` with your runtime or pass a config object |
-| Updates       | Snapshot; remove and scaffold again                                                                              | Package manager updates through `package.json` and your lockfile                          |
+|               | Scaffold (code generation)                                                                                                                       | Library (npm package)                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Get it        | `npx @plughub_/backkit add <capability> --provider <provider>`                                                                                   | `npm install @plughub_/provider-<capability>-<provider>`                                  |
+| Result        | Editable TypeScript source, `package.json`, configuration files, and `backkit.json` in `./backend/<capability>/`                                 | An npm dependency in `node_modules`; no generated directory                               |
+| Configuration | `.env` in the generated directory, copied from `.env.example` (email and S3 ship one)                                                            | `loadConfig()` reads `process.env`; load `.env` with your runtime or pass a config object |
+| Updates       | Snapshot; `add --force` deletes and regenerates (preserving `.env` for the same provider, backing it up on switch), or remove and scaffold again | Package manager updates through `package.json` and your lockfile                          |
 
-`loadConfig()` reads `process.env` and validates the provider's variables. It does not load a `.env` file automatically. In library mode, run with an env loader (for example `node --env-file=.env app.js`) or pass a config object to the service factory. In scaffold mode, the CLI copies `.env.example` to `.env` when the provider ships one, and the generated email provider scripts load it when you run `pnpm dev` or `pnpm start`. The same `loadConfig()` caveat applies if you import the generated source from your own process.
+`loadConfig()` reads `process.env` and validates the provider's variables. It does not load a `.env` file automatically. In library mode, run with an env loader (for example `node --env-file=.env app.js`) or pass a config object to the service factory. In scaffold mode, the CLI copies `.env.example` to `.env` when the provider ships one, and the generated email provider `dev` and `start` scripts load it; run them with the package manager detected by the CLI. The same `loadConfig()` caveat applies if you import the generated source from your own process.
 
 ## What "swap" means
 
@@ -57,7 +57,7 @@ The contract shapes stay the same. What changes depends on how you consume the p
 
 Run `backend/email` as a process. Your app calls `POST /emails` and reads `GET /emails/:id`. The request and response shapes come from the contract.
 
-Swapping providers means removing the generated directory, scaffolding the other provider, setting its environment variables, and restarting. The calling code does not change. Status records live in the HTTP service's own process-local in-memory store, so they are lost on restart or when you swap providers. Storage has no HTTP server, so this option is email-only.
+Swapping providers means regenerating the directory with `add --force` (which removes stale provider files and saves the old `.env` to `.env.bak`) or removing it and scaffolding the other provider, then setting the new environment variables and restarting. The calling code does not change. Status records live in the HTTP service's own process-local in-memory store, so they are lost on restart or when you swap providers. Storage has no HTTP server, so this option is email-only.
 
 ### In-process service
 
@@ -65,7 +65,7 @@ Import `createEmailService` or `createStorageService` and call it directly in yo
 
 You can import from scaffolded source (`./backend/email/src/index.js` or `./backend/storage/src/index.js`) or from an npm package (`@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`, or `@plughub_/provider-storage-s3`). Both forms export the same service factories and `loadConfig`.
 
-- **Scaffold mode:** remove `backend/email`, scaffold the other provider, and update the config values. The import path stays `./backend/email/src/index.js`.
+- **Scaffold mode:** regenerate `backend/email` with `add --force` for the other provider (or remove the directory and scaffold again), then update the config values. The import path stays `./backend/email/src/index.js`.
 - **Library mode:** install the other provider package, change the import specifier, and update the environment variables or config object. Your lockfile records the package change.
 
 The service methods stay the same: `sendEmail` and `getEmailStatus` for email, `uploadFile`, `getDownloadUrl`, and `deleteFile` for storage. The provider configuration shape changes: Resend takes `{ apiKey }`, SMTP takes `{ host, port, user, password, secure? }`, and S3 takes `{ endpoint, accessKeyId, secretAccessKey, region? }`. For email, `getEmailStatus` reads from the provider's store, which is a process-local in-memory store by default; pass a shared `store` option to `createEmailService` if multiple instances or processes need the same status records, or supply your own store implementation for persistence.
@@ -76,9 +76,9 @@ Pick the HTTP service when you want the contract to be the only runtime dependen
 
 In scaffold mode, the code in `backend/<capability>/` belongs to your project. There is no hosted runtime service in your request path and no required Plughub package to keep installed. You can read every file, change it, commit it, and deploy it with the rest of your app.
 
-Each generated directory includes a `backkit.json` record with the capability, provider, versions, and install time. `init` also writes a project-level `backkit.json` that lists everything it installed.
+Each generated directory includes a `backkit.json` record with the capability, provider, versions, and install time. `init` also writes a project-level `backkit.json` that lists everything it installed; later `add` calls update its `installed` map for the capability while preserving the rest of the file.
 
-There is no upgrade command for scaffolds yet. Updating means removing the generated directory and scaffolding the new version, then reviewing the diff. Keep your edits in a separate module if you expect to update often.
+There is no upgrade command for scaffolds yet. Updating means passing `--force` to regenerate the directory (or removing it and scaffolding the new version), then reviewing the diff. `--force` preserves `.env` for the same provider and backs it up to `.env.bak` when switching providers; other local edits are discarded. Keep your edits in a separate module if you expect to update often.
 
 In library mode, providers stay in `package.json` and your lockfile as normal dependencies. You can read the implementation in `node_modules` or in this repository, and you update by changing the package version. Because the packages are experimental, pin versions and read the changelog before upgrading.
 
