@@ -20,7 +20,7 @@ Adding email or file storage usually means choosing between a backend platform t
 
 In scaffold mode, email can run as an HTTP service or be imported in-process; storage is in-process only. Library packages are imported in-process. `loadConfig()` reads `process.env` and does not load a `.env` file automatically, so provide environment variables through your runtime or framework (for example `node --env-file=.env app.js`) or pass a config object directly.
 
-Capabilities are defined by contracts. Email's two providers run the same shared contract test suite; storage ships adapter tests against the S3 client. Email ships an OpenAPI contract plus an AsyncAPI document describing intended delivery events (not emitted by the current providers yet); storage ships an OpenAPI contract.
+Capabilities are defined by contracts. Email's two providers run the same shared contract test suite; storage ships adapter tests against the S3 client. Email ships an OpenAPI contract plus an AsyncAPI document describing intended delivery events (not emitted by the current providers yet). Storage's OpenAPI document is a future, non-normative HTTP proposal; no storage HTTP server exists yet, and the implemented storage API is in-process (`createStorageService`).
 
 ## Quick start
 
