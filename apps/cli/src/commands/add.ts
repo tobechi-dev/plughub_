@@ -2,11 +2,19 @@ import { join, resolve } from 'node:path'
 import { confirm, isCancel } from '@clack/prompts'
 import type { ProviderManifest } from '@plughub_/core'
 import type { Command } from 'commander'
+import { CliError } from '../lib/errors.js'
 import { formatSetupGuidance } from '../lib/guidance.js'
 import { installDependencies } from '../lib/install.js'
-import { detectPackageManager } from '../lib/pm.js'
+import { updateProjectMetadata, validateProjectMetadata } from '../lib/metadata.js'
+import { detectPackageManager, type PackageManager } from '../lib/pm.js'
 import { type CapabilitySummary, findRegistryRoot, loadCapabilities } from '../lib/registry.js'
-import { ScaffoldError, type ScaffoldResult, scaffoldProvider } from '../lib/scaffold.js'
+import {
+  readProviderDependencies,
+  ScaffoldError,
+  type ScaffoldResult,
+  scaffoldProvider,
+} from '../lib/scaffold.js'
+import { isInteractiveTerminal } from '../lib/terminal.js'
 
 interface AddOptions {
   provider?: string
@@ -20,7 +28,7 @@ export function registerAddCommand(program: Command): void {
     .command('add <capability>')
     .description('Add a capability to the current project')
     .option('--provider <id>', 'Provider to use when multiple are available')
-    .option('--force', 'Overwrite the target directory if it already exists')
+    .option('--force', 'Regenerate the target directory if it already exists')
     .option('--no-install', 'Skip installing dependencies automatically')
     .option('--json', 'Output as JSON')
     .action(async (capabilityId: string, options: AddOptions) => {
@@ -31,23 +39,57 @@ export function registerAddCommand(program: Command): void {
 async function runAdd(capabilityId: string, options: AddOptions): Promise<void> {
   const registryRoot = await findRegistryRoot()
   if (!registryRoot) {
-    fail(
-      'could not find a registry.',
-      'hint: run from inside the Plughub repo, or set BACKKIT_REGISTRY.',
-    )
+    throw new CliError('REGISTRY_NOT_FOUND', 'could not find a registry.', {
+      hint: 'run from inside the Plughub repo, or set BACKKIT_REGISTRY.',
+    })
   }
 
-  const capabilities = await loadCapabilities(registryRoot)
+  const capabilities = await loadCapabilities(registryRoot, options.json ? { warn: () => {} } : {})
   const capability = capabilities.find((c) => c.manifest.id === capabilityId)
   if (!capability) {
-    const available = capabilities.map((c) => c.manifest.id).join(', ') || '(none)'
-    fail(`unknown capability "${capabilityId}".`, `available: ${available}`)
+    const available = capabilities.map((c) => c.manifest.id)
+    throw new CliError('UNKNOWN_CAPABILITY', `unknown capability "${capabilityId}".`, {
+      hint: `available: ${available.join(', ') || '(none)'}`,
+      details: { available },
+    })
   }
 
   const provider = pickProvider(capability, options.provider)
 
   const targetDir = resolve(process.cwd(), 'backend', capability.manifest.id)
   const providerDir = join(registryRoot, capability.manifest.id, 'providers', provider.id)
+  const dependencies = await readProviderDependencies(providerDir)
+  await validateProjectMetadata(process.cwd())
+
+  let pm: PackageManager | undefined
+  let shouldInstall = false
+
+  if (!options.json && options.install !== false && dependencies.length > 0) {
+    if (!isInteractiveTerminal()) {
+      throw new CliError(
+        'NON_INTERACTIVE',
+        'cannot prompt to install dependencies in a non-interactive shell.',
+        {
+          hint: 'Re-run with --no-install to scaffold without installing, or --json for machine-readable output.',
+        },
+      )
+    }
+
+    pm = await detectPackageManager(process.cwd())
+    process.stdout.write('\n')
+
+    const answer = await confirm({
+      message: `Install required dependencies using ${pm}?`,
+      initialValue: true,
+    })
+
+    if (isCancel(answer)) {
+      process.stderr.write('\nOperation cancelled.\n')
+      return
+    }
+
+    shouldInstall = answer === true
+  }
 
   let result: ScaffoldResult
   try {
@@ -59,43 +101,35 @@ async function runAdd(capabilityId: string, options: AddOptions): Promise<void> 
       force: options.force,
     })
   } catch (error) {
-    if (error instanceof ScaffoldError) fail(error.message)
+    if (error instanceof ScaffoldError) {
+      throw new CliError(error.code, error.message)
+    }
     throw error
   }
+
+  const rootUpdated = await updateProjectMetadata(
+    process.cwd(),
+    capability.manifest.id,
+    provider.id,
+  )
+  if (rootUpdated) result.filesCopied.push('backkit.json')
 
   if (options.json) {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
     return
   }
 
-  const pm = await detectPackageManager(process.cwd())
+  pm = pm ?? (await detectPackageManager(process.cwd()))
   let didInstall = false
 
-  // Auto-install logic with interactive prompt
-  if (options.install !== false && result.dependencies.length > 0) {
-    // Add a newline for breathing room before the prompt
+  if (shouldInstall) {
     process.stdout.write('\n')
-
-    const shouldInstall = await confirm({
-      message: `Install required dependencies using ${pm}?`,
-      initialValue: true,
-    })
-
-    if (isCancel(shouldInstall)) {
-      process.stderr.write('\nOperation cancelled.\n')
-      process.exit(0)
-    }
-
-    if (shouldInstall) {
-      // Add a newline so the spinner starts cleanly
-      process.stdout.write('\n')
-      try {
-        await installDependencies(pm, result.targetDir)
-        didInstall = true
-      } catch (error) {
-        process.stderr.write(`\n⚠️ Failed to auto-install dependencies: ${String(error)}\n`)
-        process.stderr.write('You can install them manually later.\n')
-      }
+    try {
+      await installDependencies(pm, result.targetDir)
+      didInstall = true
+    } catch (error) {
+      process.stderr.write(`\n⚠️ Failed to auto-install dependencies: ${String(error)}\n`)
+      process.stderr.write('You can install them manually later.\n')
     }
   }
 
@@ -114,28 +148,35 @@ function pickProvider(capability: CapabilitySummary, requestedId?: string): Prov
   if (requestedId) {
     const match = capability.providers.find((p) => p.id === requestedId)
     if (!match) {
-      const available = capability.providers.map((p) => p.id).join(', ') || '(none)'
-      fail(
+      const available = capability.providers.map((p) => p.id)
+      throw new CliError(
+        'UNKNOWN_PROVIDER',
         `unknown provider "${requestedId}" for capability "${capability.manifest.id}".`,
-        `available: ${available}`,
+        {
+          hint: `available: ${available.join(', ') || '(none)'}`,
+          details: { available },
+        },
       )
     }
     return match
   }
 
   const providers = capability.providers
-  if (providers.length === 0) fail(`capability "${capability.manifest.id}" has no providers yet.`)
+  if (providers.length === 0) {
+    throw new CliError(
+      'NO_PROVIDERS',
+      `capability "${capability.manifest.id}" has no providers yet.`,
+    )
+  }
   if (providers.length === 1) return providers[0] as ProviderManifest
 
-  const available = providers.map((p) => p.id).join(', ')
-  fail(
+  const available = providers.map((p) => p.id)
+  throw new CliError(
+    'MULTIPLE_PROVIDERS',
     `capability "${capability.manifest.id}" has multiple providers.`,
-    `specify one with --provider <id>\navailable: ${available}`,
+    {
+      hint: `specify one with --provider <id>\navailable: ${available.join(', ')}`,
+      details: { available },
+    },
   )
-}
-
-function fail(message: string, hint?: string): never {
-  process.stderr.write(`\nerror: ${message}\n`)
-  if (hint) process.stderr.write(`${hint}\n\n`)
-  process.exit(1)
 }

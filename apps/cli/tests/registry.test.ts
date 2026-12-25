@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { CliError } from '../src/lib/errors.js'
 import { findRegistryRoot, loadCapabilities } from '../src/lib/registry.js'
 
 const CAPABILITY_YAML = `schemaVersion: "1"
@@ -39,6 +40,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  delete process.env.BACKKIT_REGISTRY
   await rm(tmp, { recursive: true, force: true })
 })
 
@@ -58,6 +60,33 @@ describe('findRegistryRoot', () => {
     const nested = join(registry, 'email', 'providers', 'smtp')
     const found = await findRegistryRoot(nested)
     expect(found).toBe(registry)
+  })
+
+  it('uses a valid BACKKIT_REGISTRY override', async () => {
+    const registry = await setupRegistry()
+    process.env.BACKKIT_REGISTRY = registry
+    await expect(findRegistryRoot(join(tmp, 'elsewhere'))).resolves.toBe(registry)
+  })
+
+  it('fails loudly when BACKKIT_REGISTRY does not point to a registry', async () => {
+    const missing = join(tmp, 'does-not-exist')
+    process.env.BACKKIT_REGISTRY = missing
+
+    await expect(findRegistryRoot(tmp)).rejects.toMatchObject({
+      name: 'CliError',
+      code: 'INVALID_REGISTRY',
+    })
+    await expect(findRegistryRoot(tmp)).rejects.toBeInstanceOf(CliError)
+  })
+
+  it('fails when BACKKIT_REGISTRY is a directory without capability manifests', async () => {
+    const plainDir = join(tmp, 'plain')
+    await mkdir(plainDir, { recursive: true })
+    process.env.BACKKIT_REGISTRY = plainDir
+
+    await expect(findRegistryRoot(tmp)).rejects.toMatchObject({
+      code: 'INVALID_REGISTRY',
+    })
   })
 })
 
@@ -86,7 +115,10 @@ describe('loadCapabilities', () => {
       'schemaVersion: "1"\nkind: capability\nid: Bad-ID\n',
     )
 
-    const caps = await loadCapabilities(registry)
+    const warnings: string[] = []
+    const caps = await loadCapabilities(registry, { warn: (message) => warnings.push(message) })
     expect(caps.map((c) => c.manifest.id)).toEqual(['email'])
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('warning: skipping')
   })
 })

@@ -19,10 +19,16 @@ npx @plughub_/backkit init
 
 `init` asks which capabilities you want, then which provider to use for each. Pick **Email** and **Resend**, or **SMTP** if you want a local inbox. It scaffolds into `./backend/<capability>`, writes a project-level `backkit.json`, and offers to install dependencies in each generated directory.
 
-To skip the prompts:
+To skip the interactive wizard, scaffold one capability directly:
 
 ```bash
 npx @plughub_/backkit add email --provider resend
+```
+
+In a terminal, `add` offers to install dependencies. In a non-interactive shell, pass `--no-install` to scaffold without installing, or `--json` for machine-readable output:
+
+```bash
+npx @plughub_/backkit add email --provider resend --no-install
 ```
 
 ### 2. Set the provider configuration
@@ -54,7 +60,7 @@ cd backend/email
 pnpm dev
 ```
 
-Use the package manager you chose during setup. The provider starts an HTTP server on port `8787` by default.
+Use the install and run commands printed by the CLI for your package manager. `backkit` detects it from the nearest lockfile walking up from your project, falling back to `npm`; the equivalents are `npm run dev`, `yarn dev`, and `bun run dev`. The provider starts an HTTP server on port `8787` by default.
 
 ```bash
 curl http://localhost:8787/health
@@ -116,14 +122,15 @@ await storage.uploadFile('uploads', 'hello.txt', Buffer.from('hello'))
 
 ### 6. Switch providers
 
-Remove the generated directory, then scaffold the other provider:
+Regenerate the directory with `--force` and the other provider:
 
 ```bash
-rm -rf backend/email
-npx @plughub_/backkit add email --provider smtp
+npx @plughub_/backkit add email --provider smtp --force
 ```
 
-Set the new `.env` values and restart the service. An app that calls the HTTP contract does not change. If you import `createEmailService` from the generated source, the import path stays the same but the provider configuration shape changes.
+`--force` deletes the old scaffold and its stale provider files, saves the old `.env` to `.env.bak`, creates a fresh `.env` for SMTP, and updates the project-level `backkit.json`. Set the new `.env` values and restart the service. An app that calls the HTTP contract does not change. If you import `createEmailService` from the generated source, the import path stays the same but the provider configuration shape changes.
+
+You can also remove `backend/email` and scaffold again without `--force`.
 
 ## Path B: Library (npm package)
 

@@ -1,4 +1,5 @@
 import type { Command } from 'commander'
+import { CliError } from '../lib/errors.js'
 import { type CapabilitySummary, findRegistryRoot, loadCapabilities } from '../lib/registry.js'
 
 export function registerListCommand(program: Command): void {
@@ -10,14 +11,15 @@ export function registerListCommand(program: Command): void {
       const registryRoot = await findRegistryRoot()
 
       if (!registryRoot) {
-        process.stderr.write(
-          'error: could not find a registry.\n' +
-            'hint: run this from inside the Plughub repo, or set BACKKIT_REGISTRY.\n',
-        )
-        process.exit(1)
+        throw new CliError('REGISTRY_NOT_FOUND', 'could not find a registry.', {
+          hint: 'run this from inside the Plughub repo, or set BACKKIT_REGISTRY.',
+        })
       }
 
-      const capabilities = await loadCapabilities(registryRoot)
+      const capabilities = await loadCapabilities(
+        registryRoot,
+        options.json ? { warn: () => {} } : {},
+      )
 
       if (options.json) {
         process.stdout.write(`${JSON.stringify(capabilities, null, 2)}\n`)

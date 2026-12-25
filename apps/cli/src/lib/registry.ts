@@ -3,19 +3,26 @@ import { readdir, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type CapabilityManifest, type ProviderManifest, parseManifestFile } from '@plughub_/core'
+import { CliError } from './errors.js'
 
 export interface CapabilitySummary {
   manifest: CapabilityManifest
   providers: ProviderManifest[]
 }
 
+export interface LoadCapabilitiesOptions {
+  warn?: (message: string) => void
+}
+
 /**
  * Locate the registry root.
  *
  * Resolution order:
- *   1. BACKKIT_REGISTRY env var — used for tests and dev overrides.
+ *   1. BACKKIT_REGISTRY env var — used for tests and dev overrides. An invalid
+ *      override fails loudly instead of falling back.
  *   2. Walk up from `startDir`, looking for a `registry/` directory
  *      that contains at least one capability manifest.
+ *   3. The registry bundled inside the installed CLI.
  */
 export async function findRegistryRoot(startDir: string = process.cwd()): Promise<string | null> {
   // 1. Check env var
@@ -23,6 +30,13 @@ export async function findRegistryRoot(startDir: string = process.cwd()): Promis
   if (fromEnv) {
     const resolved = resolve(fromEnv)
     if (await isRegistryDir(resolved)) return resolved
+    throw new CliError(
+      'INVALID_REGISTRY',
+      `BACKKIT_REGISTRY is not a valid registry: ${resolved}`,
+      {
+        hint: 'Set BACKKIT_REGISTRY to a directory containing at least one <capability>/capability.yaml file, or unset it.',
+      },
+    )
   }
 
   // 2. Walk up from current directory (for monorepo dev)
@@ -79,7 +93,16 @@ async function isRegistryDir(dir: string): Promise<boolean> {
   return false
 }
 
-export async function loadCapabilities(registryRoot: string): Promise<CapabilitySummary[]> {
+export async function loadCapabilities(
+  registryRoot: string,
+  options: LoadCapabilitiesOptions = {},
+): Promise<CapabilitySummary[]> {
+  const warn =
+    options.warn ??
+    ((message: string) => {
+      process.stderr.write(message)
+    })
+
   let entries: Dirent[]
   try {
     entries = await readdir(registryRoot, { withFileTypes: true })
@@ -96,14 +119,14 @@ export async function loadCapabilities(registryRoot: string): Promise<Capability
 
     const result = await parseManifestFile(capabilityPath)
     if (!result.ok) {
-      process.stderr.write(
+      warn(
         `warning: skipping ${capabilityPath}: ${result.issues.map((i) => i.message).join('; ')}\n`,
       )
       continue
     }
     if (result.manifest.kind !== 'capability') continue
 
-    const providers = await loadProviders(capabilityDir)
+    const providers = await loadProviders(capabilityDir, warn)
     summaries.push({ manifest: result.manifest, providers })
   }
 
@@ -111,7 +134,10 @@ export async function loadCapabilities(registryRoot: string): Promise<Capability
   return summaries
 }
 
-async function loadProviders(capabilityDir: string): Promise<ProviderManifest[]> {
+async function loadProviders(
+  capabilityDir: string,
+  warn: (message: string) => void,
+): Promise<ProviderManifest[]> {
   const providersDir = join(capabilityDir, 'providers')
 
   let entries: Dirent[]
@@ -129,9 +155,7 @@ async function loadProviders(capabilityDir: string): Promise<ProviderManifest[]>
 
     const result = await parseManifestFile(providerPath)
     if (!result.ok) {
-      process.stderr.write(
-        `warning: skipping ${providerPath}: ${result.issues.map((i) => i.message).join('; ')}\n`,
-      )
+      warn(`warning: skipping ${providerPath}: ${result.issues.map((i) => i.message).join('; ')}\n`)
       continue
     }
     if (result.manifest.kind !== 'provider') continue
