@@ -13,18 +13,18 @@
 
 Adding email or file storage usually means choosing between a backend platform that owns your data path and a pile of integration glue that you have to maintain. Plughub takes a third route. The registry holds known-good provider implementations, and every provider is available through two delivery modes that share the same code and contracts:
 
-| Delivery mode                  | How you consume it                                                                                                                                                                           | How you update it                                                                 |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| **Scaffold** (code generation) | `npx @plughub_/backkit add <capability>` copies editable TypeScript source, `package.json`, configuration files, and a `backkit.json` record into `./backend/<capability>/`.                 | A snapshot. There is no upgrade command; remove the directory and scaffold again. |
-| **Library** (npm package)      | `npm install @plughub_/provider-<capability>-<provider>` installs the same provider as an npm dependency. Import `createEmailService` or `createStorageService` and `loadConfig` in-process. | Follows `package.json` and your lockfile like any other npm dependency.           |
+| Delivery mode                  | How you consume it                                                                                                                                                                           | How you update it                                                                                    |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **Scaffold** (code generation) | `npx @plughub_/backkit add <capability>` copies editable TypeScript source, `package.json`, configuration files, and a `backkit.json` record into `./backend/<capability>/`.                 | A snapshot. There is no upgrade command; remove the directory (or use `--force`) and scaffold again. |
+| **Library** (npm package)      | `npm install @plughub_/provider-<capability>-<provider>` installs the same provider as an npm dependency. Import `createEmailService` or `createStorageService` and `loadConfig` in-process. | Follows `package.json` and your lockfile like any other npm dependency.                              |
 
-In scaffold mode, email can run as an HTTP service or be imported in-process; storage is in-process only. Library packages are imported in-process. `loadConfig()` reads `process.env` and does not load a `.env` file automatically, so provide environment variables through your runtime or framework (for example `node --env-file=.env app.js`) or pass a config object directly.
+In scaffold mode, email can run as an HTTP service or be imported in-process; storage is in-process only. Library packages are imported in-process. Email npm packages also export a `createServer(adapter)` Hono app factory for mounting the routes yourself. `loadConfig()` reads `process.env` and does not load a `.env` file automatically, so provide environment variables through your runtime or framework (for example `node --env-file=.env app.js`) or pass a config object directly.
 
 Capabilities are defined by contracts. Email's two providers run the same shared contract test suite; storage ships adapter tests against the S3 client. Email ships an OpenAPI contract plus an AsyncAPI document describing intended delivery events (not emitted by the current providers yet). Storage's OpenAPI document is a future, non-normative HTTP proposal; no storage HTTP server exists yet, and the implemented storage API is in-process (`createStorageService`).
 
 ## Quick start
 
-`@plughub_/backkit@0.1.1` and the current provider packages are published on npm. Node.js 22.11 or newer is recommended.
+`@plughub_/backkit@0.1.1` and the current provider packages are published on npm. Node.js 22.11 or newer is required.
 
 ### Scaffold (code generation)
 
@@ -46,7 +46,7 @@ cd backend/email
 pnpm dev # or npm run dev / yarn dev / bun run dev
 ```
 
-The email providers implement `POST /emails`, `GET /emails/:id`, and `GET /health` on port `8787` by default. The generated source also exports `createEmailService` and `loadConfig` for in-process use. Storage exports `createStorageService` and `loadConfig` and does not ship an HTTP server yet.
+The scaffolded email service implements `POST /emails`, `GET /emails/:id`, and `GET /health` on port `8787` by default (`PORT` is read by the HTTP entry point). The generated source also exports `createEmailService` and `loadConfig` for in-process use; the npm email packages are libraries that never start an HTTP server on import (their barrel also exports `createServer` for mounting routes yourself). Storage exports `createStorageService` and `loadConfig` and does not ship an HTTP server yet.
 
 ### Library (npm package)
 

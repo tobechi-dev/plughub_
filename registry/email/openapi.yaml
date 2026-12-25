@@ -27,8 +27,28 @@ servers:
 tags:
   - name: Emails
     description: Send and inspect emails
+  - name: Health
+    description: Service readiness
 
 paths:
+  /health:
+    get:
+      operationId: healthCheck
+      summary: Check whether the email HTTP service is running
+      tags: [Health]
+      responses:
+        "200":
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok:
+                    type: boolean
+                    const: true
+
   /emails:
     post:
       operationId: sendEmail

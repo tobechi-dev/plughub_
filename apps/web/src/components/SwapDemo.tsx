@@ -20,8 +20,8 @@ await fetch('http://localhost:8787/emails', {
 
 const RESEND_SNIPPET = `// provider: resend
 import { createEmailService } from '@plughub_/provider-email-resend'
-// From scaffolded source instead?
-// import { createEmailService } from './backend/email/src/index.js'
+// From a built scaffold instead?
+// import { createEmailService } from './backend/email/dist/index.js'
 
 const email = createEmailService({
   apiKey: process.env.RESEND_API_KEY!,
@@ -29,8 +29,8 @@ const email = createEmailService({
 
 const SMTP_SNIPPET = `// provider: smtp
 import { createEmailService } from '@plughub_/provider-email-smtp'
-// From scaffolded source instead?
-// import { createEmailService } from './backend/email/src/index.js'
+// From a built scaffold instead?
+// import { createEmailService } from './backend/email/dist/index.js'
 
 const email = createEmailService({
   host: process.env.SMTP_HOST!,
@@ -95,13 +95,13 @@ export function SwapDemo() {
             <ul className="mt-4 space-y-3 text-[13.5px] leading-relaxed text-muted">
               {(mode === 'http'
                 ? [
-                    'Remove backend/email, then scaffold the other provider.',
-                    'Set the new provider values in backend/email/.env.',
-                    'Restart the service on port 8787.',
+                    'Regenerate backend/email with add --provider smtp --force (or remove it and scaffold again).',
+                    'Set the new provider values in backend/email/.env; --force saves the old .env as .env.bak.',
+                    'Restart the scaffolded service on port 8787.',
                     'The calling code above stays exactly the same.',
                   ]
                 : [
-                    'Scaffolded source: remove backend/email, scaffold the other provider, and update the config values. The import path stays the same.',
+                    'Scaffolded source: regenerate backend/email with --force for the other provider, update the config values, and rebuild. The import path stays ./backend/email/dist/index.js.',
                     'npm package: install the other provider package, change the import specifier, and update the environment variables.',
                     'Request and response method shapes stay the same; the provider config type does not.',
                     'Rebuild and redeploy. A package swap is recorded in package.json and your lockfile.',
@@ -117,7 +117,7 @@ export function SwapDemo() {
 
           <p className="border-t border-rule pt-4 text-[12.5px] leading-relaxed text-muted">
             {mode === 'http'
-              ? 'Both email providers implement the same HTTP routes and request/response shapes. That is the seam — not a claim that their internals are identical.'
+              ? 'Both scaffolded email providers expose the same HTTP routes and request/response shapes; npm email packages never start an HTTP server. That is the seam — not a claim that their internals are identical.'
               : 'Scaffolded source and npm packages expose the same in-process service factories. The provider configuration type remains part of the dependency — the honest cost of skipping the extra process.'}
           </p>
         </div>

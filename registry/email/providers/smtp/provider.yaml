@@ -16,7 +16,7 @@ config:
     description: SMTP server hostname.
   SMTP_PORT:
     type: number
-    required: true
+    required: false
     description: SMTP server port.
     default: 587
   SMTP_USER:
@@ -56,7 +56,7 @@ config:
 deploy:
   type: process
   notes: |
-    Runs as a Node process. The bundled compose file starts a local
-    Mailpit instance for development only — production SMTP servers
-    are external.
+    Runs as a Node process. The scaffolded provider includes a compose file
+    that starts a local Mailpit instance for development only; the npm package
+    does not include that file. Production SMTP servers are external.
 contractTest: ./tests/contract.test.ts

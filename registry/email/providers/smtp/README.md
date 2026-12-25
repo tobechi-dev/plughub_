@@ -15,7 +15,10 @@ Send emails through any SMTP server. Implements the [email capability](../../REA
 | `SMTP_TIMEOUT_MS`          | no       | Connection, greeting, socket, and per-attempt timeout in ms (1–300000, default `10000`) |
 | `SMTP_MAX_RETRIES`         | no       | Maximum retry attempts for transient failures (0–5, default `0`)                        |
 | `SMTP_RETRY_BASE_DELAY_MS` | no       | Base retry backoff in ms (0–60000, default `200`)                                       |
-| `PORT`                     | no       | HTTP port (default `8787`)                                                              |
+
+The scaffolded HTTP entry point (`src/main.ts`) separately reads `PORT` directly
+(default `8787`). `PORT` is not part of the provider configuration schema,
+`loadConfig()` ignores it, and importing the npm package never starts an HTTP server.
 
 Attachment `content` is base64-encoded for both the direct service and HTTP API.
 The SMTP transport passes `encoding: 'base64'` to Nodemailer so the bytes arrive
@@ -87,19 +90,39 @@ diagnostics: `400` for invalid JSON/input, `408` for aborted requests, `502` for
 for other provider failures. Server-side logs contain only the error code and
 provider status.
 
-The package entry point exports `EmailError`, `isEmailError`, `EmailErrorCode`,
-config and validation schemas (`SmtpConfigSchema`, `SendEmailInputSchema`,
-`EmailAddressSchema`, `AttachmentSchema`), their inferred types, timeout/retry
-defaults (`DEFAULT_TIMEOUT_MS`, `DEFAULT_SMTP_MAX_RETRIES`,
-`DEFAULT_RETRY_BASE_DELAY_MS`), store APIs (`createInMemoryStore`, `EmailStore`,
-`EmailServiceOptions`, `InMemoryStoreOptions`, `DEFAULT_STORE_MAX_ENTRIES`,
-`DEFAULT_STORE_TTL_MS`), and adapter/transport APIs (`createAdapter`,
-`createNodemailerTransport`) for in-process use.
+The package entry point exports `createEmailService`, `loadConfig`, `EmailError`,
+`isEmailError`, `EmailErrorCode`, config and validation schemas
+(`SmtpConfigSchema`, `SendEmailInputSchema`, `EmailAddressSchema`,
+`AttachmentSchema`), their inferred types, timeout/retry defaults
+(`DEFAULT_TIMEOUT_MS`, `DEFAULT_SMTP_MAX_RETRIES`, `DEFAULT_RETRY_BASE_DELAY_MS`),
+store APIs (`createInMemoryStore`, `EmailStore`, `EmailServiceOptions`,
+`InMemoryStoreOptions`, `DEFAULT_STORE_MAX_ENTRIES`, `DEFAULT_STORE_TTL_MS`),
+`createServer(adapter)` (a Hono app factory that does not listen by itself), and
+adapter/transport APIs (`createAdapter`, `formatAddress`, `createNodemailerTransport`)
+for in-process use.
 
 ## Local development
 
-Start a fake SMTP server:
+Only the scaffolded provider includes `docker-compose.yml`; the npm package does not.
+The scaffold's `.env.example` points at `localhost:1025`, which this compose file
+serves. Start Mailpit from `backend/email` before starting the scaffolded service or
+sending mail:
 
 ```bash
 docker compose up -d
 ```
+
+Open http://localhost:8025 to read delivered messages. Then start the scaffolded HTTP
+service with `pnpm dev` (or your package manager's equivalent) from `backend/email`.
+
+In library mode, point `SMTP_*` at any SMTP server you run yourself, including a
+separately started Mailpit. The npm package's public entry point is the library barrel
+(`dist/index.js`), which exports `createEmailService` and a `createServer(adapter)` Hono
+app factory. Its published manifest keeps `dev` and `start` helper scripts for local
+development in this repository (the source tree and `.env` they assume are not included
+in the package), and the tarball contains the compiled `dist/main.js` because `files`
+lists `dist`. npm does not run those scripts when the package is installed, the package
+`exports` map does not expose `dist/main.js`, and importing the package never starts an
+HTTP server. For a ready-to-run HTTP service, use the scaffolded
+`backend/email/src/main.ts` (or its built `dist/main.js`); to mount the routes in your
+own server, call `createServer(adapter)`.

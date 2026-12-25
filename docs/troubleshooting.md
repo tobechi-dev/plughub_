@@ -12,7 +12,7 @@ error: could not find a registry.
 
 `backkit` looks for `BACKKIT_REGISTRY`, then walks up from the current directory looking for a `registry/` folder, then falls back to the registry bundled in the published package.
 
-If `BACKKIT_REGISTRY` is set but does not point to a valid registry, the command exits with an `INVALID_REGISTRY` error instead of falling back:
+If `BACKKIT_REGISTRY` is set but does not point to a valid registry, the command exits without falling back. With `--json`, the error code is `INVALID_REGISTRY`; without it, the output is:
 
 ```text
 error: BACKKIT_REGISTRY is not a valid registry: /nonexistent
@@ -40,12 +40,17 @@ Use `backkit add <capability> --provider <id>` for non-interactive setup.
 npx @plughub_/backkit add email --provider resend --no-install
 ```
 
-Use `--no-install` or `--json` so `add` does not try to prompt for dependency installation. Without either flag, a non-TTY `add` also exits `1` with a `NON_INTERACTIVE` error before writing files.
+Use `--no-install` or `--json` so `add` does not try to prompt for dependency installation. Without either flag, a non-TTY `add` also exits `1` before writing files (code `NON_INTERACTIVE` with `--json`):
+
+```text
+error: cannot prompt to install dependencies in a non-interactive shell.
+Re-run with --no-install to scaffold without installing, or --json for machine-readable output.
+```
 
 ## The target directory already exists
 
 ```text
-/path/to/project/backend/email already exists.
+error: /path/to/project/backend/email already exists.
 Remove it first, or re-run with --force to overwrite.
 ```
 
@@ -71,6 +76,7 @@ npx @plughub_/backkit add email --provider smtp --force
 ```text
 error: capability "email" has multiple providers.
 specify one with --provider <id>
+available: resend, smtp
 ```
 
 Pass the provider explicitly:
@@ -128,7 +134,7 @@ cd backend/email
 npm install
 ```
 
-Use `pnpm install`, `yarn install`, or `bun install` instead if that is your package manager. `backkit` detects the package manager from the nearest lockfile (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lockb`, or `bun.lock`) walking up from the current directory, falling back to `npm`. The generated `package.json` is a normal package manifest, so any package manager can install and run it.
+Use `pnpm install`, `yarn install`, or `bun install` instead if that is your package manager. `backkit` detects the package manager from the nearest lockfile (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `bun.lockb`, or `bun.lock`) walking up from the current directory, falling back to `npm`. The generated `package.json` is a private local package manifest (`private: true`, name `plughub-backend-<capability>-<provider>`, no publish metadata) that any package manager can install dependencies from. Its scripts depend on the capability: email scaffolds include `dev`, `start`, `build`, `typecheck`, and `test`; the S3 scaffold includes `build`, `typecheck`, and `test` but no `dev` or `start` script because storage is in-process only. The email `start` script runs the compiled `dist/main.js`, so run `build` before `start`.
 
 ## The CLI printed a different package manager than I use
 
@@ -149,7 +155,7 @@ Run it from `backend/<capability>`, where the provider's `package.json` lives. L
 
 The SMTP scaffold's `.env.example` points at `localhost:1025`, and the generated directory includes a compose file that starts Mailpit. That compose file is not included in the npm package.
 
-In scaffold mode, start Mailpit from the generated directory:
+In scaffold mode, start Mailpit from the generated directory before starting the service or sending mail:
 
 ```bash
 cd backend/email
@@ -193,11 +199,19 @@ S3_PRESIGN_EXPIRY_SECONDS=3600
 
 `createStorageService(loadConfig())` reads those values from `process.env`. If you pass a config object directly, the same validation applies. In library mode, make sure these variables are loaded by your runtime or framework before calling `loadConfig()`.
 
+## Does the npm email package start an HTTP server?
+
+No. Importing `@plughub_/provider-email-resend` or `@plughub_/provider-email-smtp` never starts a server. Their package `exports` map exposes only the library barrel (`dist/index.js`), not the executable `dist/main.js`. That barrel exports `createEmailService`, `createServer(adapter)` (a Hono app factory that does not listen by itself), and supporting APIs. Import `createEmailService` and call `sendEmail`, or mount `createServer` in your own server.
+
+The registry provider package manifests keep `dev` and `start` helper scripts for local development in this repository, and the published tarballs include the compiled `dist/main.js` because `files` lists `dist`. npm does not run package scripts on install. The supported ready-to-run HTTP entry point is the scaffolded `backend/email/src/main.ts` (built to `dist/main.js`), which serves `POST /emails`, `GET /emails/:id`, and `GET /health`.
+
+Storage is in-process only in both delivery modes and has no HTTP server.
+
 ## Where is the OpenAPI contract in my project?
 
 It is not copied into scaffolds and it is not included in provider npm packages. Contract documents stay in the registry, under `registry/<capability>/`.
 
-The email providers implement the contract's HTTP routes, so an app can depend on the request and response shapes without a local copy. The providers do not serve the OpenAPI document as an endpoint. For storage, the generated TypeScript types or the npm package's type declarations are the interface.
+The scaffolded email service (`backend/email/src/main.ts`) implements the email contract's HTTP routes (`POST /emails`, `GET /emails/:id`, and `GET /health`), so an app can depend on the request and response shapes without a local copy. Neither the scaffolded service nor the npm packages serve the OpenAPI document as an endpoint. For storage, `registry/storage/openapi.yaml` is a future, non-normative proposal for a possible HTTP surface; no storage HTTP server exists, and the generated TypeScript types or the npm package's type declarations are the interface.
 
 If you need the contract file in your repository, copy it from the registry and commit it with your code. Treat it as the version you tested against.
 

@@ -30,7 +30,7 @@ import {
 import { Link } from '../lib/router'
 
 const LIST_OUTPUT = `ID       NAME     VERSION  STATUS        PROVIDERS
-──────── ──────── ──────── ───────────── ────────────
+───────  ───────  ───────  ────────────  ────────────
 email    Email    0.1.0    experimental  resend, smtp
 storage  Storage  0.1.0    experimental  s3`
 
@@ -39,12 +39,22 @@ const TREE = `your-app/
 ├── backend/
 │   └── email/
 │       ├── .env
+│       ├── .env.example
+│       ├── CHANGELOG.md
+│       ├── LICENSE
+│       ├── README.md
 │       ├── backkit.json
 │       ├── package.json
-│       └── src/
-│           ├── index.ts
-│           ├── lib.ts
-│           └── transports/
+│       ├── provider.yaml
+│       ├── tsconfig.json
+│       ├── src/
+│       │   ├── index.ts
+│       │   ├── lib.ts
+│       │   ├── main.ts
+│       │   ├── ...
+│       │   └── transports/
+│       └── tests/
+│           └── smoke.test.ts
 ├── backkit.json
 └── package.json`
 
@@ -367,8 +377,9 @@ export function Home() {
                 className="mt-6"
               />
               <p className="mt-4 flex-1 text-[12.5px] leading-relaxed text-muted">
-                A scaffold is a snapshot. There is no upgrade command, so updating means removing
-                the directory and scaffolding the new version.
+                A scaffold is a snapshot. There is no upgrade command, so updating means
+                regenerating with --force (or removing the directory) and scaffolding the new
+                version.
               </p>
               <Link
                 to="/docs/cli"
@@ -430,12 +441,17 @@ export function Home() {
                 A real directory, not a black box.
               </h3>
               <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
-                Scaffolding writes the provider source, package.json, configuration, and a{' '}
+                Scaffolding writes the provider source, a private local{' '}
+                <code className="inline-code">package.json</code> with build/typecheck/test scripts
+                (email also gets <code className="inline-code">dev</code> and{' '}
+                <code className="inline-code">start</code>), configuration files, and a{' '}
                 <code className="inline-code">backkit.json</code> record beside it. The
-                project-level <code className="inline-code">backkit.json</code> records what{' '}
-                <code className="inline-code">init</code> installed; each capability gets its own
-                copy. Library installs skip this directory and live in{' '}
-                <code className="inline-code">node_modules</code>.
+                project-level <code className="inline-code">backkit.json</code> is written by{' '}
+                <code className="inline-code">init</code> and updated by{' '}
+                <code className="inline-code">add</code> when present; each capability gets its own
+                copy. SMTP scaffolds also include a Mailpit{' '}
+                <code className="inline-code">docker-compose.yml</code>. Library installs skip this
+                directory and live in <code className="inline-code">node_modules</code>.
               </p>
               <Link
                 to="/docs/cli"
@@ -550,9 +566,9 @@ export function Home() {
           <div className="mt-6 flex flex-col gap-3 border-t border-rule pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="max-w-2xl text-[12.5px] leading-relaxed text-muted">
               <Check className="mr-1.5 inline h-3.5 w-3.5 text-ink" />
-              Email scaffold runs over HTTP or in-process; email library packages run in-process.
-              Storage is in-process in both delivery modes. Provider packages are experimental like
-              the rest of the registry.
+              Email scaffold runs over HTTP or in-process; npm email packages never start an HTTP
+              server. Storage is in-process in both delivery modes. Provider packages are
+              experimental like the rest of the registry.
             </p>
             <a
               href={NPM_URL}
@@ -583,7 +599,7 @@ export function Home() {
               {
                 icon: Server,
                 title: 'Scaffold email as a service',
-                body: 'Run backend/email and POST /emails, GET /emails/:id, and GET /health on port 8787. Any language can call it.',
+                body: 'Run the scaffolded backend/email service and POST /emails, GET /emails/:id, or GET /health on port 8787. Any language can call it; npm email packages never start an HTTP server.',
               },
               {
                 icon: Terminal,

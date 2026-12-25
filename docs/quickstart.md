@@ -1,6 +1,6 @@
 # Quickstart
 
-This guide adds email to a Node project and sends a message through Resend or a local SMTP server. You can consume the provider two ways: scaffold its source with the `backkit` CLI, or install the provider package from npm and import it in-process. Both paths use the same provider code and contract. You need Node.js, a package manager, and a terminal.
+This guide adds email to a Node project and sends a message through Resend or a local SMTP server. You can consume the provider two ways: scaffold its source with the `backkit` CLI, or install the provider package from npm and import it in-process. Both paths use the same provider code and contract. You need Node.js 22.11 or newer, a package manager, and a terminal. Run commands from your project root unless a step changes into `backend/email` or `backend/storage`.
 
 ## 1. Pick a delivery mode
 
@@ -53,14 +53,30 @@ SMTP_SECURE=false
 PORT=8787
 ```
 
+`PORT` is read directly by the scaffolded HTTP entry point (`src/main.ts`) and defaults to `8787`. It is not part of the provider configuration validated by `loadConfig()`, and importing the npm email packages does not use it.
+
 ### 3. Start the service
+
+If you used `--no-install`, `--json`, or declined the install prompt, install dependencies in the generated directory first, then start the service:
 
 ```bash
 cd backend/email
+pnpm install # only if dependencies are not installed yet
 pnpm dev
 ```
 
-Use the install and run commands printed by the CLI for your package manager. `backkit` detects it from the nearest lockfile walking up from your project, falling back to `npm`; the equivalents are `npm run dev`, `yarn dev`, and `bun run dev`. The provider starts an HTTP server on port `8787` by default.
+Use the install and run commands printed by the CLI for your package manager. `backkit` detects it from the nearest lockfile walking up from your project, falling back to `npm`; the equivalents are `npm run dev`, `yarn dev`, and `bun run dev`. The scaffolded provider starts an HTTP server on port `8787` by default.
+
+If you chose SMTP and want the bundled local Mailpit inbox, start it in another terminal before sending. The compose file is included only in the SMTP scaffold:
+
+```bash
+cd backend/email
+docker compose up -d
+```
+
+Open http://localhost:8025 to read delivered messages.
+
+Check that the service is running:
 
 ```bash
 curl http://localhost:8787/health
@@ -83,26 +99,27 @@ curl -X POST http://localhost:8787/emails \
   }'
 ```
 
-The service returns `202` with an email id. Read the record with `GET /emails/:id`.
+The service returns `202` with an email id. Read the record with `GET /emails/:id`. If you chose SMTP, open http://localhost:8025 to read the message in Mailpit.
 
-If you chose SMTP, start Mailpit and open http://localhost:8025 to read the message. The bundled compose file lives in the scaffolded `backend/email/` directory:
+To import the scaffolded provider in-process instead of running the HTTP server, build the generated TypeScript first and import the compiled entry point from `./backend/email/dist/index.js` in your app:
 
 ```bash
 cd backend/email
-docker compose up -d
+pnpm build
+cd ../..
 ```
 
-To import the scaffolded provider in-process instead of running the HTTP server, import `createEmailService` and `loadConfig` from `./backend/email/src/index.js`:
-
 ```ts
-import { createEmailService, loadConfig } from './backend/email/src/index.js'
+import { createEmailService, loadConfig } from './backend/email/dist/index.js'
 
 const email = createEmailService(loadConfig())
 ```
 
-`loadConfig()` reads `process.env`; it does not load `.env` automatically. Load the file with your runtime (for example `node --env-file=.env app.js`) or pass a config object directly.
+The generated source is TypeScript (`src/index.ts` with NodeNext-style `.js` import specifiers), so plain Node cannot run it directly; `pnpm build` compiles it to `dist/index.js`. `loadConfig()` reads `process.env`; it does not load `.env` automatically. Load the file with your runtime (for example `node --env-file=backend/email/.env app.js` from the project root) or pass a config object directly.
 
 ### 5. Add storage
+
+Run this from your project root (if you are still inside `backend/email`, run `cd ../..` first):
 
 ```bash
 npx @plughub_/backkit add storage
@@ -110,10 +127,18 @@ npx @plughub_/backkit add storage
 
 Storage has one provider, S3, so the CLI selects it. The scaffold copies `.env.example` to `backend/storage/.env`; edit that file and set `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`. Point them at any S3-compatible service, including MinIO or Cloudflare R2. `S3_ENDPOINT` must be an `http://` or `https://` URL, `S3_REGION` defaults to `us-east-1` when omitted, and `S3_PRESIGN_EXPIRY_SECONDS` controls the default download-link lifetime (`1`–`604800`, default `3600`).
 
-Storage is in-process only right now: the generated package has no `dev` or `start` script. Import the generated service and let it read the environment (`loadConfig()` does not read `.env` automatically; use `node --env-file=backend/storage/.env` or your runtime's env loader):
+Storage is in-process only right now: the generated package has no `dev` or `start` script. Install dependencies if you skipped or declined installation, and build the generated TypeScript before importing it from plain Node:
+
+```bash
+cd backend/storage
+pnpm install # only if dependencies are not installed yet
+pnpm build
+```
+
+Use your package manager's equivalent commands if you are not using pnpm. Return to your project root, then import the compiled service in your app and let it read the environment (`loadConfig()` does not read `.env` automatically; use `node --env-file=backend/storage/.env` or your runtime's env loader):
 
 ```ts
-import { createStorageService, loadConfig } from './backend/storage/src/index.js'
+import { createStorageService, loadConfig } from './backend/storage/dist/index.js'
 
 const storage = createStorageService(loadConfig())
 
@@ -137,13 +162,13 @@ try {
 
 ### 6. Switch providers
 
-Regenerate the directory with `--force` and the other provider:
+Run this from your project root (run `cd ../..` if you are still inside `backend/storage`). If dependencies were not installed, install them in the regenerated directory after switching.
 
 ```bash
 npx @plughub_/backkit add email --provider smtp --force
 ```
 
-`--force` deletes the old scaffold and its stale provider files, saves the old `.env` to `.env.bak`, creates a fresh `.env` for SMTP, and updates the project-level `backkit.json`. Set the new `.env` values and restart the service. An app that calls the HTTP contract does not change. If you import `createEmailService` from the generated source, the import path stays the same but the provider configuration shape changes.
+`--force` deletes the old scaffold and its stale provider files, saves the old `.env` to `.env.bak`, creates a fresh `.env` for SMTP, and updates the project-level `backkit.json` if it exists. Set the new `.env` values and restart the service. An app that calls the HTTP contract does not change. If you import `createEmailService` from the generated source, the import path stays the same but the provider configuration shape changes.
 
 You can also remove `backend/email` and scaffold again without `--force`.
 
