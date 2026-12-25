@@ -179,7 +179,7 @@ If you use the npm package, confirm your app loaded `.env` before calling `loadC
 S3_ENDPOINT=http://localhost:9000
 ```
 
-The S3 provider validates the endpoint, access key, and secret before it creates a client. Check that the bucket exists and that the credentials have permission for the operation you are calling.
+The S3 provider validates the endpoint (`http://` or `https://` only), access key, secret, region, and presign expiry before it creates a client. Validation errors name the corresponding `S3_*` variable. Check that the bucket exists and that the credentials have permission for the operation you are calling. If you create a service directly, validation still runs at construction.
 
 The S3 scaffold ships `.env.example` and copies it to `backend/storage/.env`, so edit that file or export the same variables in the shell that starts your app:
 
@@ -188,6 +188,7 @@ S3_ENDPOINT=http://localhost:9000
 S3_ACCESS_KEY_ID=minio
 S3_SECRET_ACCESS_KEY=minio-secret
 S3_REGION=us-east-1
+S3_PRESIGN_EXPIRY_SECONDS=3600
 ```
 
 `createStorageService(loadConfig())` reads those values from `process.env`. If you pass a config object directly, the same validation applies. In library mode, make sure these variables are loaded by your runtime or framework before calling `loadConfig()`.

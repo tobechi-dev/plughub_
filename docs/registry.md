@@ -9,7 +9,7 @@ The registry is the catalog behind both delivery paths. It is a directory in thi
 | `email`    | 0.1.0   | experimental | `resend`, `smtp` | `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp` | Scaffold: HTTP service or in-process. Library: in-process. |
 | `storage`  | 0.1.0   | experimental | `s3`             | `@plughub_/provider-storage-s3`                                    | In-process only, scaffold or library.                      |
 
-Email has an OpenAPI contract for `POST /emails` and `GET /emails/{id}`, plus an AsyncAPI contract describing intended delivery events. The current providers do not emit those events yet and only record status `sent` in a bounded, TTL-aware, process-local in-memory status store by default. Storage has an OpenAPI contract for upload, download URL, and delete operations.
+Email has an OpenAPI contract for `POST /emails` and `GET /emails/{id}`, plus an AsyncAPI contract describing intended delivery events. The current providers do not emit those events yet and only record status `sent` in a bounded, TTL-aware, process-local in-memory status store by default. Storage's `openapi.yaml` is a future, non-normative proposal for a potential HTTP surface; no storage HTTP server exists, and the implemented API is the in-process service factory (`uploadFile`, `getDownloadUrl`, `deleteFile`, and client cleanup).
 
 ## Directory layout
 
@@ -32,10 +32,13 @@ registry/
 └── storage/
     ├── capability.yaml
     ├── openapi.yaml
+    ├── README.md
     └── providers/
         └── s3/
             ├── provider.yaml
             ├── package.json
+            ├── README.md
+            ├── .env.example
             ├── CHANGELOG.md
             └── src/
 ```
@@ -89,7 +92,7 @@ deploy:
   type: process
 ```
 
-Configuration fields support `string`, `number`, `boolean`, and `enum`. Each field can be required or optional, can define a default, and can be marked secret. The CLI prints these fields after scaffolding, which is how a new user learns what to set. Providers that ship an `.env.example` get a matching `.env`; the S3 provider does not, so its `S3_*` values must be set by hand. The same fields are what a provider's `loadConfig()` validates from `process.env` when the provider is imported as a library.
+Configuration fields support `string`, `number`, `boolean`, and `enum`. Each field can be required or optional, can define a default, and can be marked secret. The CLI prints these fields after scaffolding, which is how a new user learns what to set. Providers that ship an `.env.example` (email and S3 do) get a matching `.env` when scaffolded; library installs never create `.env`. The same fields are what a provider's `loadConfig()` validates from `process.env` when imported as a library.
 
 ## How a provider reaches a user
 

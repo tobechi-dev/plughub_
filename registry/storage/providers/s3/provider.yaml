@@ -13,7 +13,7 @@ config:
   S3_ENDPOINT:
     type: string
     required: true
-    description: The S3 endpoint URL.
+    description: S3-compatible endpoint URL (http:// or https://).
   S3_ACCESS_KEY_ID:
     type: string
     required: true
@@ -28,6 +28,11 @@ config:
     required: false
     description: Region name.
     default: us-east-1
+  S3_PRESIGN_EXPIRY_SECONDS:
+    type: number
+    required: false
+    description: Default presigned download URL lifetime in seconds (1-604800).
+    default: 3600
 deploy:
   type: none
   notes: |

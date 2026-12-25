@@ -243,19 +243,32 @@ describe('generated ${capability.id} provider (${provider.id})', () => {
 `
   } else if (capability.id === 'storage') {
     content = `import { describe, expect, it } from 'vitest'
-import { createStorageService } from '../src/index.js'
+import { createStorageService, StorageError } from '../src/index.js'
 
 describe('generated ${capability.id} provider (${provider.id})', () => {
-  it('creates an in-process storage service', () => {
+  it('creates an in-process storage service with cleanup methods', () => {
     const storage = createStorageService({
       endpoint: 'http://127.0.0.1:9000',
       accessKeyId: 'test-key',
       secretAccessKey: 'test-secret',
-      region: 'us-east-1',
     })
     expect(typeof storage.uploadFile).toBe('function')
     expect(typeof storage.getDownloadUrl).toBe('function')
     expect(typeof storage.deleteFile).toBe('function')
+    expect(typeof storage.close).toBe('function')
+    expect(typeof storage.destroy).toBe('function')
+    expect(typeof storage.dispose).toBe('function')
+    storage.close()
+  })
+
+  it('rejects invalid configuration at construction', () => {
+    expect(() =>
+      createStorageService({
+        endpoint: 'ftp://127.0.0.1:21',
+        accessKeyId: 'test-key',
+        secretAccessKey: 'test-secret',
+      }),
+    ).toThrow(StorageError)
   })
 })
 `
