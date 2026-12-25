@@ -117,7 +117,7 @@ Check `package.json` and your lockfile, or query npm:
 npm view <package> version
 ```
 
-Published package versions can differ from the capability or provider manifest versions in the registry. The version in your lockfile is the code your app runs. Because provider packages are experimental, pin the version and read the changelog before updating.
+Each provider package version is aligned with its `provider.yaml` and changelog; capability manifest versions track the capability contract independently and may differ. The version in your lockfile is the code your app runs. Because provider packages are experimental, pin the version and read the changelog before updating.
 
 ## Dependencies were not installed
 

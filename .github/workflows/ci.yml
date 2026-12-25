@@ -32,6 +32,9 @@ jobs:
       - name: Check shared email runtime
         run: pnpm check:email-runtime
 
+      - name: Check release metadata
+        run: pnpm check:release-metadata
+
       - name: Typecheck
         run: pnpm typecheck
 
@@ -43,3 +46,6 @@ jobs:
 
       - name: Check generated scaffolds
         run: pnpm check:scaffolds
+
+      - name: Check package tarballs and consumer smoke install
+        run: pnpm check:packages

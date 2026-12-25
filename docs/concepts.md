@@ -92,4 +92,4 @@ Local development does not require a cloud account. Managed providers are a depl
 
 Capabilities and providers carry a status: `experimental`, `beta`, or `stable`. Everything in the registry is currently `experimental`, and the published provider packages are experimental too.
 
-Experimental means the contract may change in a minor release. Pin the version you scaffold or install, read the changelog before updating, and treat the generated code or package version as part of your project rather than something that updates itself. Published npm package versions can differ from the versions in capability or provider manifests; check `npm view <package> version` for the package you installed.
+Experimental means the contract may change in a minor release. Pin the version you scaffold or install, read the changelog before updating, and treat the generated code or package version as part of your project rather than something that updates itself. Published npm package versions match their provider manifests and changelogs; capability manifest versions track the capability contract independently. Check `npm view <package> version` for the package you installed.

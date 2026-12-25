@@ -10,13 +10,15 @@
     "build": "turbo run build",
     "lint": "biome check .",
     "check:email-runtime": "node scripts/sync-email-runtime.mjs --check",
+    "check:packages": "node scripts/check-packages.mjs",
+    "check:release-metadata": "node scripts/sync-release-metadata.mjs --check",
     "check:scaffolds": "node scripts/check-scaffolds.mjs",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
     "format": "biome format --write .",
     "changeset": "changeset",
-    "version-packages": "changeset version",
-    "release": "turbo run build && changeset publish"
+    "version-packages": "changeset version && node scripts/sync-release-metadata.mjs",
+    "release": "turbo run build && node scripts/check-packages.mjs && changeset publish"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
