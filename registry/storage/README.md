@@ -6,8 +6,11 @@ Store and retrieve objects in S3-compatible object storage.
 
 Storage is currently an in-process service. No provider ships an HTTP server, `dev`
 script, or `start` script. Import `createStorageService` and `loadConfig` from
-`@plughub_/provider-storage-s3` or from a generated `backend/storage/src/index.js`
-scaffold.
+`@plughub_/provider-storage-s3`, or from a generated scaffold after building it with
+`pnpm build`: import `./backend/storage/dist/index.js` from plain Node, or use a
+TypeScript runner/build setup that resolves `./backend/storage/src/index.js` to
+`src/index.ts`. The generated `package.json` is a private local package, not a
+publishable npm package.
 
 ## Operations
 

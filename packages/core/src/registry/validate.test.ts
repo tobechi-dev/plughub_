@@ -24,6 +24,7 @@ describe('registry/email', () => {
     const paths = spec.paths as Record<string, unknown>
     expect(paths['/emails']).toBeDefined()
     expect(paths['/emails/{id}']).toBeDefined()
+    expect(paths['/health']).toBeDefined()
   })
 
   it('openapi.yaml documents only implemented response codes and status limitations', () => {
@@ -51,6 +52,7 @@ describe('registry/email', () => {
       '404',
       '500',
     ])
+    expect(Object.keys(spec.paths['/health']?.get?.responses ?? {})).toEqual(['200'])
     expect(spec.info.description).toMatch(/send-only status tracking/i)
     expect(spec.info.description).toMatch(/process-local/i)
   })

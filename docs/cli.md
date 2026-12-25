@@ -57,7 +57,7 @@ npx @plughub_/backkit add email --provider resend --no-install
 npx @plughub_/backkit add email --provider resend --json
 ```
 
-The install prompt happens before scaffolding, so declining or cancelling it leaves the project unchanged.
+The install prompt happens before scaffolding. Cancelling it leaves the project unchanged; answering no skips installation and continues with the scaffold.
 
 ### `--force` and `.env`
 
@@ -77,19 +77,34 @@ The install prompt happens before scaffolding, so declining or cancelling it lea
   "filesCopied": [
     "backend/email/.env.example",
     "backend/email/CHANGELOG.md",
+    "backend/email/LICENSE",
     "backend/email/README.md",
     "backend/email/package.json",
     "backend/email/provider.yaml",
+    "backend/email/src/adapter.ts",
+    "backend/email/src/config-utils.ts",
+    "backend/email/src/config.ts",
+    "backend/email/src/errors.ts",
     "backend/email/src/index.ts",
+    "backend/email/src/lib.ts",
+    "backend/email/src/main.ts",
+    "backend/email/src/reliability.ts",
+    "backend/email/src/schemas.ts",
     "backend/email/src/server.ts",
+    "backend/email/src/store.ts",
+    "backend/email/src/transport.ts",
+    "backend/email/src/transports/resend.ts",
+    "backend/email/tsconfig.json",
     "backend/email/.env",
-    "backkit.json"
+    "backend/email/package.json",
+    "backend/email/tests/smoke.test.ts",
+    "backend/email/backkit.json"
   ],
-  "dependencies": ["@hono/node-server@^2.1.11", "hono@^4.13.23", "zod@^4.6.7"]
+  "dependencies": ["@hono/node-server@^2.1.12", "hono@^5.0.3", "zod@^4.6.7"]
 }
 ```
 
-`targetDir` is absolute. `filesCopied` paths are relative to the directory where you ran the command, and the list is exactly what was written for the scaffold (including `.env.bak` when a provider switch backs up an old env, and root `backkit.json` when it was updated). The snippet is abridged; the real list includes every copied file. Dependency ranges track the registry copy bundled with the CLI, so they can move between CLI releases. `--json` does not install dependencies and does not print setup guidance.
+`targetDir` is absolute. `filesCopied` paths are relative to the directory where you ran the command, and the list covers the scaffolded files, `.env.bak` when a provider switch backs up an old env, and root `backkit.json` when it was updated. The generated `package.json` appears when it is copied and again when it is rewritten. Dependency ranges track the registry copy bundled with the CLI, so they can move between CLI releases. `--json` does not install dependencies and does not print setup guidance.
 
 That makes `add` usable from an agent or a setup script:
 
@@ -105,7 +120,7 @@ Each generated provider directory has its own `backkit.json` recording `capabili
 
 ### Errors and JSON output
 
-With `--json`, successful output goes to stdout. On any error, including argument errors, `add` and `list` write a JSON object to stderr, leave stdout empty, and exit `1`:
+With `--json`, successful output goes to stdout. On any error, including argument errors, `add` and `list` write a single-line JSON object to stderr, leave stdout empty, and exit `1` (pretty-printed here for readability):
 
 ```json
 {
@@ -132,7 +147,7 @@ npx @plughub_/backkit list
 
 ```text
 ID       NAME     VERSION  STATUS        PROVIDERS
-──────── ──────── ──────── ───────────── ─────────
+───────  ───────  ───────  ────────────  ────────────
 email    Email    0.1.0    experimental  resend, smtp
 storage  Storage  0.1.0    experimental  s3
 ```
@@ -175,13 +190,13 @@ Dependency install failures are reported but do not fail the scaffold. The gener
 
 Every scaffold writes:
 
-- the provider source, `package.json`, self-contained `tsconfig.json`, per-provider `README.md`, `.env.example`, and `CHANGELOG.md`
-- a private local `package.json` (`private: true`, local name, version matching the provider manifest, no publish metadata) and a runnable `tests/smoke.test.ts`
-- `.env`, copied from `.env.example` on a fresh scaffold or when `--force` switches providers (see `--force` above)
+- the provider source, `provider.yaml`, `LICENSE`, self-contained `tsconfig.json`, per-provider `README.md`, `.env.example`, and `CHANGELOG.md`
+- a rewritten private local `package.json` (`private: true`, name `plughub-backend-<capability>-<provider>`, version matching the provider manifest, no publish metadata) and a runnable `tests/smoke.test.ts`
+- `.env`, copied from `.env.example` on a fresh scaffold or when `--force` switches providers; a same-provider `--force` preserves an existing `.env` (see above)
 - `backkit.json`, recording the capability, provider, versions, and install time
 
 Both email providers and the S3 storage provider ship `.env.example`, a README, and a changelog, so those appear in `backend/<capability>/`. Email scaffolds include `dev` and `start` scripts and (for SMTP) a `docker-compose.yml` for Mailpit. S3 is library-only: its generated package has `build`, `typecheck`, and `test` scripts but no `dev`/`start`, and the CLI prints in-process usage instead of a start command.
 
-The capability's contract documents stay in the registry. They are not copied into scaffolds or bundled in provider npm packages. The email providers implement those HTTP routes (`POST /emails`, `GET /emails/:id`, `GET /health`) in a separate entry point, while `src/index.ts` is a side-effect-free barrel that exports `createEmailService`, `loadConfig`, and the other in-process APIs. They do not expose the OpenAPI document over HTTP. An app depends on the implemented request and response shapes, not on a served spec. Storage is imported in-process, so its types come from the generated source or the npm package's type declarations.
+The capability's contract documents stay in the registry. They are not copied into scaffolds or bundled in provider npm packages. The scaffolded email HTTP entry point (`src/main.ts`) implements those routes (`POST /emails`, `GET /emails/:id`, `GET /health`), while `src/index.ts` is a side-effect-free barrel that exports `createEmailService`, `loadConfig`, `createServer` (a Hono app factory that does not listen by itself), and the other library APIs. The npm email packages expose only that barrel through their `exports` map; importing them never starts an HTTP server. Neither form serves the OpenAPI document over HTTP; an app depends on the implemented request and response shapes, not on a served spec. Storage's implemented API is imported in-process, so its types come from the generated source or the npm package's type declarations; its OpenAPI document is a future, non-normative proposal.
 
 For library usage, the same provider exports come from `@plughub_/provider-<capability>-<provider>` and nothing is written to `backend/`. See [Registry](/docs/registry) for how both channels are built from the same provider directory.

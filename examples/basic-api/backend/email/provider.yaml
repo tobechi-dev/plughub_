@@ -2,7 +2,7 @@ schemaVersion: "1"
 kind: provider
 id: resend
 capability: email
-version: 0.1.0
+version: 0.0.1
 name: Resend
 description: Send emails via Resend's HTTP API.
 status: experimental
@@ -15,6 +15,21 @@ config:
     required: true
     description: Resend API key.
     secret: true
+  RESEND_TIMEOUT_MS:
+    type: number
+    required: false
+    description: Request timeout in milliseconds (1-300000).
+    default: 10000
+  RESEND_MAX_RETRIES:
+    type: number
+    required: false
+    description: Maximum retry attempts for transient failures (0-5).
+    default: 2
+  RESEND_RETRY_BASE_DELAY_MS:
+    type: number
+    required: false
+    description: Base retry backoff in milliseconds (0-60000).
+    default: 200
 deploy:
   type: process
   notes: |

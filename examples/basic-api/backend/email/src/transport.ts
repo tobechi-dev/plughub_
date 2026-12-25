@@ -8,6 +8,7 @@ export interface OutgoingMail {
   text?: string
   html?: string
   headers?: Record<string, string>
+  tags?: string[]
   attachments?: Array<{
     filename: string
     contentType: string
@@ -16,6 +17,11 @@ export interface OutgoingMail {
   }>
 }
 
+export interface TransportSendOptions {
+  signal?: AbortSignal
+  idempotencyKey?: string
+}
+
 export interface Transport {
-  send(mail: OutgoingMail): Promise<{ id: string }>
+  send(mail: OutgoingMail, options?: TransportSendOptions): Promise<{ id: string }>
 }

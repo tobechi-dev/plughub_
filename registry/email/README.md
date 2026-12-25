@@ -49,11 +49,15 @@ these channels or payloads today.
 
 ## HTTP contract
 
-[`openapi.yaml`](./openapi.yaml) defines `POST /emails` and `GET /emails/{id}`. It
-documents the responses the providers actually return: `202`, `400`, `408`, `500`,
-`502`, and `504` for `POST /emails`, and `200`, `404`, and `500` for
-`GET /emails/{id}`. There is no `422` response; unprocessable input is rejected as
-`400 invalid_request`.
+[`openapi.yaml`](./openapi.yaml) defines the scaffolded HTTP service's `POST /emails`,
+`GET /emails/{id}`, and `GET /health` routes. `GET /health` returns `200` with
+`{"ok": true}`. For the email operations it documents the responses the providers
+actually return: `202`, `400`, `408`, `500`, `502`, and `504` for `POST /emails`, and
+`200`, `404`, and `500` for `GET /emails/{id}`. There is no `422` response;
+unprocessable input is rejected as `400 invalid_request`. The npm email packages do
+not start a listening HTTP server when imported; they export a `createServer(adapter)`
+Hono app factory so you can mount these routes in your own server, and the scaffolded
+`src/main.ts` is the ready-to-run process entry point.
 
 ## Providers
 

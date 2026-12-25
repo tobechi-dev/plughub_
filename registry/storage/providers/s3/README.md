@@ -57,7 +57,12 @@ try {
 }
 ```
 
-From a generated scaffold, import from `./backend/storage/src/index.js` instead.
+From a generated scaffold, build it first with `pnpm build` (or your package
+manager's equivalent) inside `backend/storage` and import the compiled entry point from
+`./backend/storage/dist/index.js`. With a TypeScript runner or build setup that resolves
+NodeNext-style specifiers, `./backend/storage/src/index.js` resolves to the generated
+`src/index.ts` source. The scaffold has no `dev` or `start` script.
+
 You can also pass a config object directly; `region` and `presignExpiresInSeconds`
 are optional:
 

@@ -10,7 +10,6 @@ Send emails through the Resend API. Implements the [email capability](../../READ
 | `RESEND_TIMEOUT_MS`          | no       | Per-attempt request timeout in ms (1–300000, default `10000`)    |
 | `RESEND_MAX_RETRIES`         | no       | Maximum retry attempts for transient failures (0–5, default `2`) |
 | `RESEND_RETRY_BASE_DELAY_MS` | no       | Base retry backoff in ms (0–60000, default `200`)                |
-| `PORT`                       | no       | HTTP port (default `8787`)                                       |
 
 `loadConfig()` and the direct `createEmailService()` factory validate configuration
 with the same schema: the API key is trimmed, must be non-empty, and must not contain
@@ -18,6 +17,10 @@ whitespace or control characters. Timeout and retry values must be integers with
 their documented bounds. Configuration errors name the corresponding `RESEND_*`
 environment variable. The direct factory validates at construction rather than at
 first send.
+
+The scaffolded HTTP entry point (`src/main.ts`) separately reads `PORT` directly
+(default `8787`). `PORT` is not part of the provider configuration schema,
+`loadConfig()` ignores it, and importing the npm package never starts an HTTP server.
 
 ## Direct service and field mapping
 
@@ -98,20 +101,36 @@ diagnostics: `400` for invalid JSON/input, `408` for aborted requests, `502` for
 for other provider failures. Server-side logs contain only the error code and
 provider status.
 
-The package entry point exports `EmailError`, `isEmailError`, `EmailErrorCode`,
-config and validation schemas (`ResendConfigSchema`, `SendEmailInputSchema`,
-`EmailAddressSchema`, `AttachmentSchema`), their inferred types, timeout/retry
-defaults (`DEFAULT_TIMEOUT_MS`, `DEFAULT_MAX_RETRIES`,
-`DEFAULT_RETRY_BASE_DELAY_MS`), store APIs (`createInMemoryStore`, `EmailStore`,
-`EmailServiceOptions`, `InMemoryStoreOptions`, `DEFAULT_STORE_MAX_ENTRIES`,
-`DEFAULT_STORE_TTL_MS`), and adapter/transport APIs (`createAdapter`,
-`createResendTransport`) for in-process use.
+The package entry point exports `createEmailService`, `loadConfig`, `EmailError`,
+`isEmailError`, `EmailErrorCode`, config and validation schemas
+(`ResendConfigSchema`, `SendEmailInputSchema`, `EmailAddressSchema`,
+`AttachmentSchema`), their inferred types, timeout/retry defaults
+(`DEFAULT_TIMEOUT_MS`, `DEFAULT_MAX_RETRIES`, `DEFAULT_RETRY_BASE_DELAY_MS`), store
+APIs (`createInMemoryStore`, `EmailStore`, `EmailServiceOptions`,
+`InMemoryStoreOptions`, `DEFAULT_STORE_MAX_ENTRIES`, `DEFAULT_STORE_TTL_MS`),
+`createServer(adapter)` (a Hono app factory that does not listen by itself), and
+adapter/transport APIs (`createAdapter`, `formatAddress`, `createResendTransport`) for
+in-process use.
 
 ## Local development
 
-Resend is a hosted API and does not need a local mail server or compose stack. Start
-the scaffolded provider with a valid `RESEND_API_KEY` in `.env`:
+Resend is a hosted API and does not need a local mail server or compose stack; the
+Resend scaffold does not include `docker-compose.yml`, and the npm package includes no
+compose files.
+
+In scaffold mode, set `RESEND_API_KEY` in `backend/email/.env` and start the generated
+HTTP service from `backend/email`:
 
 ```bash
 pnpm dev
 ```
+
+The npm package's public entry point is the library barrel (`dist/index.js`), which
+exports `createEmailService` and a `createServer(adapter)` Hono app factory. Its
+published manifest keeps `dev` and `start` helper scripts for local development in this
+repository (the source tree and `.env` they assume are not included in the package), and
+the tarball contains the compiled `dist/main.js` because `files` lists `dist`. npm does
+not run those scripts when the package is installed, the package `exports` map does not
+expose `dist/main.js`, and importing the package never starts an HTTP server. For a
+ready-to-run HTTP service, use the scaffolded `backend/email/src/main.ts` (or its built
+`dist/main.js`); to mount the routes in your own server, call `createServer(adapter)`.

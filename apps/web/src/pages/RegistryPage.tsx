@@ -12,7 +12,7 @@ import type { CapabilityEntry, ConfigField, RegistryProvider } from '../lib/regi
 import { Link } from '../lib/router'
 
 const INTEGRATION: Record<string, string> = {
-  email: 'Scaffold: HTTP or in-process · npm: in-process',
+  email: 'Scaffold: HTTP or in-process · npm: library',
   storage: 'In-process only · scaffold or npm',
 }
 
@@ -120,6 +120,14 @@ function ProviderCard({
                 </tbody>
               </table>
             </div>
+          )}
+
+          {capability.manifest.id === 'email' && (
+            <p className="mt-3 text-[12px] leading-relaxed text-muted">
+              The scaffolded HTTP entry point separately reads{' '}
+              <code className="inline-code">PORT</code> (default 8787). It is not part of the
+              provider config schema, and importing the npm package never starts an HTTP server.
+            </p>
           )}
 
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 font-mono text-[10.5px] text-muted">
