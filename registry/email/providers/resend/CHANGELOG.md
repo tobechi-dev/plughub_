@@ -1,4 +1,4 @@
-# @plughub/provider-email-resend
+# @plughub_/provider-email-resend
 
 ## 0.0.1
 

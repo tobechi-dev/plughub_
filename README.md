@@ -77,7 +77,7 @@ Library installs create no `backend/` directory. `loadConfig()` validates the pr
 | **Email**   | 0.1.0   | experimental | `resend`, `smtp` | Scaffold: HTTP service or in-process. Library: in-process packages `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`. |
 | **Storage** | 0.1.0   | experimental | `s3`             | In-process only, as scaffolded source or `@plughub_/provider-storage-s3`. No HTTP server yet.                                          |
 
-Everything in the registry is currently `experimental`, which means a contract can change between minor versions. Provider packages on npm are experimental too, and their published versions are tracked independently of capability manifest versions. For scaffolds there is no upgrade command: a scaffold is a snapshot, and updating means removing the generated directory and scaffolding again. For library installs, pin the package version in `package.json` and update deliberately.
+Everything in the registry is currently `experimental`, which means a contract can change between minor versions. Provider packages on npm are experimental too. Each provider's package version stays aligned with its `provider.yaml` manifest and changelog; capability manifest versions track the capability contract independently. For scaffolds there is no upgrade command: a scaffold is a snapshot, and updating means removing the generated directory and scaffolding again. For library installs, pin the package version in `package.json` and update deliberately.
 
 ## Documentation
 

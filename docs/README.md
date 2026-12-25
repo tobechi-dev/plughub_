@@ -18,7 +18,7 @@ Adding email or file storage usually means choosing between a backend platform t
 | Configuration | A `.env` file in the generated directory copied from the provider's `.env.example` (email and S3 ship one)                                                    | `loadConfig()` reads `process.env`; load `.env` with your runtime or pass a config object                            |
 | Updates       | Snapshot with no upgrade command; `add --force` deletes and regenerates (backing up a switched provider's `.env` to `.env.bak`), or remove and scaffold again | Follows `package.json` and your lockfile like any other npm dependency                                               |
 
-The published provider packages are `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`, and `@plughub_/provider-storage-s3`. Check `npm view <package> version` for the published version of a package; package versions and capability manifest versions are tracked separately.
+The published provider packages are `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`, and `@plughub_/provider-storage-s3`. Check `npm view <package> version` for the published version of a package; each provider package version matches its `provider.yaml` and changelog, while capability manifest versions track the capability contract separately.
 
 ## How it fits together
 

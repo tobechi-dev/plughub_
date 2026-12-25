@@ -1,21 +1,46 @@
 {
   "name": "@plughub_/provider-email-smtp",
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "description": "SMTP email provider for Plughub.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tobechi-dev/plughub_.git"
+  },
+  "homepage": "https://github.com/tobechi-dev/plughub_#readme",
+  "bugs": {
+    "url": "https://github.com/tobechi-dev/plughub_/issues"
+  },
+  "license": "Apache-2.0",
+  "author": "Tobechukwu Ejiofor",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.11"
+  },
   "files": [
     "dist",
     "provider.yaml",
     ".env.example",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc",
+    "prepack": "pnpm build",
     "dev": "tsx watch --env-file=.env src/main.ts",
-    "build": "tsc",
     "start": "node --env-file=.env dist/main.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

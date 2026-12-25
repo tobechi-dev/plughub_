@@ -5,9 +5,12 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readProviderManifestVersion } from './lib/packages.mjs'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const cliBin = join(repoRoot, 'apps', 'cli', 'dist', 'index.js')
+const expectedBuildScript =
+  "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc"
 
 const cases = [
   {
@@ -135,13 +138,23 @@ async function checkGeneratedProvider(testCase, projectDir) {
 
   await stat(targetDir)
 
+  const manifestPath = join(
+    repoRoot,
+    'registry',
+    capability,
+    'providers',
+    provider,
+    'provider.yaml',
+  )
+  const expectedVersion = readProviderManifestVersion(await readFile(manifestPath, 'utf8'))
+
   const pkg = JSON.parse(await readFile(join(targetDir, 'package.json'), 'utf8'))
   assert.equal(pkg.name, `plughub-backend-${capability}-${provider}`)
-  assert.equal(pkg.version, '0.1.0')
+  assert.equal(pkg.version, expectedVersion)
   assert.equal(pkg.private, true)
   assert.equal(pkg.publishConfig, undefined)
   assert.equal(pkg.files, undefined)
-  assert.equal(pkg.scripts.build, 'tsc')
+  assert.equal(pkg.scripts.build, expectedBuildScript)
   assert.equal(pkg.scripts.typecheck, 'tsc --noEmit')
   assert.equal(pkg.scripts.test, 'vitest run')
   if (server) {
@@ -151,6 +164,9 @@ async function checkGeneratedProvider(testCase, projectDir) {
     assert.equal(pkg.scripts.dev, undefined)
     assert.equal(pkg.scripts.start, undefined)
   }
+
+  const backkitJson = JSON.parse(await readFile(join(targetDir, 'backkit.json'), 'utf8'))
+  assert.equal(backkitJson.providerVersion, expectedVersion)
 
   const tsconfig = JSON.parse(await readFile(join(targetDir, 'tsconfig.json'), 'utf8'))
   assert.equal(tsconfig.extends, undefined)

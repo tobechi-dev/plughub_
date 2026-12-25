@@ -76,7 +76,7 @@ schemaVersion: "1"
 kind: provider
 id: resend
 capability: email
-version: 0.1.0
+version: 0.0.1
 name: Resend
 status: experimental
 selfHosted: false
@@ -103,6 +103,8 @@ Provider directories are workspace packages. They reach users through two channe
 
 Both channels use the same provider source in `registry/<capability>/providers/<provider>/`. The npm package is not a remote service; it runs the provider implementation inside the user's process.
 
+Each provider package version is kept aligned across `package.json`, `provider.yaml`, and `CHANGELOG.md`. Changesets bumps the package version, and `pnpm version-packages` syncs `provider.yaml` from `package.json`; CI checks the alignment. Capability manifest versions track the capability contract independently and may differ from provider package versions.
+
 ## Add a provider
 
 1. Copy an existing provider directory for the same capability.
@@ -110,8 +112,8 @@ Both channels use the same provider source in `registry/<capability>/providers/<
 3. Update `provider.yaml` with the new id, name, configuration fields, and deployment notes.
 4. Implement the contract in `src/`. Keep the adapter boundary: contract shapes in the adapter, vendor calls in the transport. Keep `src/index.ts` a side-effect-free barrel that exports the library service factory and `loadConfig`, so the package can be imported without starting a server. If the provider has an HTTP server, put its entry point in a separate file such as `src/main.ts`.
 5. Add contract tests that run the shared suite against the new provider with external services mocked.
-6. Add a README, a changelog entry, and an `.env.example` with placeholders only.
-7. Build and check that the npm package includes `dist/index.js` and type declarations for library consumers.
+6. Add a README, a changelog entry, and an `.env.example` with placeholders only. Keep `package.json` `files` limited to `dist`, `provider.yaml`, `.env.example`, `README.md`, `CHANGELOG.md`, and `LICENSE`.
+7. Run `node scripts/sync-release-metadata.mjs` to copy the root `LICENSE` and align `provider.yaml` with the package version. Then run `pnpm check:release-metadata` and `pnpm check:packages` to verify the packed artifact includes `dist/index.js`, type declarations, and the declared files.
 
 Run the provider's tests with its package name:
 
