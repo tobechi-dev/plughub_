@@ -2,7 +2,7 @@ schemaVersion: "1"
 kind: provider
 id: s3
 capability: storage
-version: 0.1.0
+version: 0.2.0
 name: S3
 description: S3-compatible object storage (AWS, MinIO, R2).
 status: experimental

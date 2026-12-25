@@ -2,7 +2,7 @@ schemaVersion: "1"
 kind: provider
 id: smtp
 capability: email
-version: 0.1.1
+version: 0.2.0
 name: SMTP
 description: Send emails through any SMTP server.
 status: experimental
