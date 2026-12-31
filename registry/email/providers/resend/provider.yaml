@@ -2,7 +2,7 @@ schemaVersion: "1"
 kind: provider
 id: resend
 capability: email
-version: 0.1.0
+version: 0.2.0
 name: Resend
 description: Send emails via Resend's HTTP API.
 status: experimental

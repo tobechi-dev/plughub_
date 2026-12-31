@@ -1,5 +1,18 @@
 # @plughub_/core
 
+## 0.2.0
+
+### Minor Changes
+
+- [#129](https://github.com/tobechi-dev/plughub_/pull/129) [`e5322ff`](https://github.com/tobechi-dev/plughub_/commit/e5322ff76938ce967be8c8ef1adfb61c1a1de606) Thanks [@tobechi-dev](https://github.com/tobechi-dev)! - Add additive optional package/compatibility metadata to capability and provider
+  manifests (`packages.canonical`, `packages.integrations`, and provider
+  `packages.provider`/`packages.canonical`) while keeping `schemaVersion: "1"` and
+  existing manifests valid. This is a tooling-only schema feature; Email runtime
+  packages do not depend on `@plughub_/core`.
+  
+  Breaking/migration: none for existing manifests. The minimum release that reads
+  the new metadata is `@plughub_/core@0.2.0`.
+
 ## 0.1.2
 
 ### Patch Changes
