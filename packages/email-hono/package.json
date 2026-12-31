@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@plughub_/email": "workspace:^",
-    "hono": "^5.0.3"
+    "hono": "^5.0.6"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
