@@ -1,6 +1,23 @@
-import { chmod, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  copyFile,
+  cp,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import type { CapabilityManifest, ProviderManifest } from '@plughub_/core'
+import type { CapabilityManifest, PackageRef, ProviderManifest } from '@plughub_/core'
+import {
+  buildEmailScaffoldPlan,
+  EmailMetadataError,
+  type EmailScaffoldMode,
+  emailDependencyList,
+} from './emailIntegration.js'
+import { readCliVersion } from './version.js'
 
 const EXCLUDED_NAMES = new Set([
   'node_modules',
@@ -21,99 +38,321 @@ const EXCLUDED_NAMES = new Set([
 
 const EXCLUDED_SUFFIXES = ['.tsbuildinfo']
 
+export type ScaffoldMode = EmailScaffoldMode | 'legacy-source-copy'
+
 export interface ScaffoldOptions {
-  providerDir: string
+  /** Required only for legacy source-copy scaffolds (for example Storage S3). */
+  providerDir?: string
   targetDir: string
   capability: CapabilityManifest
   provider: ProviderManifest
   force?: boolean
+  /** Email generation mode. Defaults to the in-process package integration. */
+  mode?: EmailScaffoldMode
+}
+
+export interface ScaffoldPackages {
+  canonical: PackageRef
+  provider: PackageRef
+  integration?: PackageRef
+  hostDependencies: PackageRef[]
 }
 
 export interface ScaffoldResult {
   targetDir: string
   filesCopied: string[]
   dependencies: string[]
+  mode: ScaffoldMode
+  packages?: ScaffoldPackages
+  backupDir?: string
 }
 
 export class ScaffoldError extends Error {
-  readonly code: 'TARGET_EXISTS' | 'SCAFFOLD_FAILED'
+  readonly code: 'TARGET_EXISTS' | 'SCAFFOLD_FAILED' | 'INVALID_REGISTRY_METADATA' | 'BACKUP_FAILED'
 
-  constructor(message: string, code: 'TARGET_EXISTS' | 'SCAFFOLD_FAILED' = 'SCAFFOLD_FAILED') {
+  constructor(
+    message: string,
+    code:
+      | 'TARGET_EXISTS'
+      | 'SCAFFOLD_FAILED'
+      | 'INVALID_REGISTRY_METADATA'
+      | 'BACKUP_FAILED' = 'SCAFFOLD_FAILED',
+  ) {
     super(message)
     this.name = 'ScaffoldError'
     this.code = code
   }
 }
 
-export async function scaffoldProvider(options: ScaffoldOptions): Promise<ScaffoldResult> {
-  const { providerDir, targetDir, capability, provider, force = false } = options
-  const targetExists = await pathExists(targetDir)
+export function resolveScaffoldDependencies(
+  capability: CapabilityManifest,
+  provider: ProviderManifest,
+  mode: EmailScaffoldMode,
+  providerDir?: string,
+): Promise<string[]> | string[] {
+  if (capability.id === 'email') {
+    try {
+      return emailDependencyList(capability, provider, mode)
+    } catch (error) {
+      if (error instanceof EmailMetadataError) {
+        throw new ScaffoldError(error.message, 'INVALID_REGISTRY_METADATA')
+      }
+      throw error
+    }
+  }
+  return providerDir ? readProviderDependencies(providerDir) : []
+}
 
-  if (!force && targetExists) {
+interface OverwriteContext {
+  existed: boolean
+  backupDir?: string
+  previousEnv?: string
+  previousProvider?: string
+}
+
+async function prepareOverwrite(targetDir: string, force: boolean): Promise<OverwriteContext> {
+  const existed = await pathExists(targetDir)
+  if (!existed) return { existed: false }
+  if (!force) {
     throw new ScaffoldError(
-      `${targetDir} already exists.\nRemove it first, or re-run with --force to overwrite.`,
+      `${targetDir} already exists.\nRemove it first, or re-run with --force to back it up and overwrite.`,
       'TARGET_EXISTS',
     )
   }
 
-  let previousEnv: string | null = null
-  let previousProvider: string | undefined
-  if (targetExists && force) {
-    previousProvider = await readInstalledProvider(targetDir)
+  const previousEnv = await readTextIfExists(join(targetDir, '.env'))
+  const previousProvider = await readInstalledProvider(targetDir)
+  const backupDir = await createBackup(targetDir)
+  return {
+    existed: true,
+    backupDir,
+    previousEnv: previousEnv ?? undefined,
+    previousProvider,
+  }
+}
+
+async function createBackup(targetDir: string): Promise<string> {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  let backupDir = `${targetDir}.backup-${stamp}`
+  let suffix = 1
+  while (await pathExists(backupDir)) {
+    backupDir = `${targetDir}.backup-${stamp}-${suffix}`
+    suffix += 1
+  }
+  try {
+    await cp(targetDir, backupDir, { recursive: true, preserveTimestamps: true })
+    await chmod(backupDir, 0o700)
+  } catch (error) {
+    await rm(backupDir, { recursive: true, force: true }).catch(() => undefined)
+    throw new ScaffoldError(
+      `Could not create backup at ${backupDir} before overwriting ${targetDir}: ${
+        error instanceof Error ? error.message : String(error)
+      }. No files were changed.`,
+      'BACKUP_FAILED',
+    )
+  }
+  return backupDir
+}
+
+async function restoreBackup(backupDir: string, targetDir: string): Promise<void> {
+  await rm(targetDir, { recursive: true, force: true })
+  await cp(backupDir, targetDir, { recursive: true, preserveTimestamps: true })
+}
+
+export async function scaffoldProvider(options: ScaffoldOptions): Promise<ScaffoldResult> {
+  const { capability, provider, targetDir, force = false } = options
+  const mode = options.mode === undefined ? 'in-process' : options.mode
+
+  if (capability.id === 'email') {
+    let plan: ReturnType<typeof buildEmailScaffoldPlan>
     try {
-      previousEnv = await readFile(join(targetDir, '.env'), 'utf8')
-    } catch {
-      previousEnv = null
+      plan = buildEmailScaffoldPlan({ capability, provider, mode })
+    } catch (error) {
+      if (error instanceof EmailMetadataError) {
+        throw new ScaffoldError(error.message, 'INVALID_REGISTRY_METADATA')
+      }
+      throw error
     }
-    await rm(targetDir, { recursive: true, force: true })
+
+    let overwrite: OverwriteContext
+    try {
+      overwrite = await prepareOverwrite(targetDir, force)
+    } catch (error) {
+      if (error instanceof ScaffoldError) throw error
+      throw new ScaffoldError(
+        `Failed to prepare ${targetDir}: ${error instanceof Error ? error.message : String(error)}`,
+        'SCAFFOLD_FAILED',
+      )
+    }
+
+    try {
+      if (overwrite.existed) await rm(targetDir, { recursive: true, force: true })
+      await mkdir(targetDir, { recursive: true })
+
+      for (const [relativePath, content] of Object.entries(plan.files).sort(([a], [b]) =>
+        a.localeCompare(b),
+      )) {
+        await writeTargetFile(join(targetDir, relativePath), content)
+      }
+
+      let wroteEnvBackup = false
+      if (overwrite.previousEnv !== undefined) {
+        if (overwrite.previousProvider === provider.id) {
+          await writeEnvFile(join(targetDir, '.env'), overwrite.previousEnv)
+        } else {
+          await writeEnvFile(join(targetDir, '.env'), plan.envExample)
+          await writeEnvFile(join(targetDir, '.env.bak'), overwrite.previousEnv)
+          wroteEnvBackup = true
+        }
+      } else {
+        await writeEnvFile(join(targetDir, '.env'), plan.envExample)
+      }
+
+      const filesCopied = [
+        ...Object.keys(plan.files),
+        '.env',
+        ...(wroteEnvBackup ? ['.env.bak'] : []),
+      ]
+        .sort()
+        .map((file) => relative(process.cwd(), join(targetDir, file)))
+
+      return {
+        targetDir,
+        filesCopied,
+        dependencies: plan.dependencyList,
+        mode,
+        packages: plan.packages,
+        ...(overwrite.backupDir ? { backupDir: overwrite.backupDir } : {}),
+      }
+    } catch (error) {
+      let restored = false
+      if (overwrite.backupDir) {
+        try {
+          await restoreBackup(overwrite.backupDir, targetDir)
+          restored = true
+        } catch {
+          restored = false
+        }
+      } else {
+        await rm(targetDir, { recursive: true, force: true }).catch(() => undefined)
+      }
+      const message = error instanceof Error ? error.message : String(error)
+      const backupNote = overwrite.backupDir
+        ? restored
+          ? ` Previous contents were restored from ${overwrite.backupDir}.`
+          : ` Backup remains available at ${overwrite.backupDir}.`
+        : ''
+      throw new ScaffoldError(
+        `Failed to generate ${targetDir}: ${message}.${backupNote}`,
+        error instanceof ScaffoldError ? error.code : 'SCAFFOLD_FAILED',
+      )
+    }
   }
 
-  await mkdir(targetDir, { recursive: true })
-
-  const filesCopied: string[] = []
-  await copyDirectory(providerDir, targetDir, filesCopied)
-
-  const envExamplePath = join(targetDir, '.env.example')
-  const envPath = join(targetDir, '.env')
-
-  if (await pathExists(envExamplePath)) {
-    await copyFile(envExamplePath, envPath)
-    await chmod(envPath, 0o600).catch(() => undefined)
-    filesCopied.push(relative(process.cwd(), envPath))
+  // Legacy source-copy scaffold path (Storage S3 and other non-package capabilities).
+  if (!options.providerDir) {
+    throw new ScaffoldError(
+      `Legacy source-copy scaffold for capability "${capability.id}" requires a provider directory.`,
+      'SCAFFOLD_FAILED',
+    )
+  }
+  const providerDir = options.providerDir
+  let overwrite: OverwriteContext
+  try {
+    overwrite = await prepareOverwrite(targetDir, force)
+  } catch (error) {
+    if (error instanceof ScaffoldError) throw error
+    throw new ScaffoldError(
+      `Failed to prepare ${targetDir}: ${error instanceof Error ? error.message : String(error)}`,
+      'SCAFFOLD_FAILED',
+    )
   }
 
-  if (previousEnv !== null) {
-    if (previousProvider === provider.id) {
-      await writeFile(envPath, previousEnv, { mode: 0o600 })
+  try {
+    if (overwrite.existed) await rm(targetDir, { recursive: true, force: true })
+    await mkdir(targetDir, { recursive: true })
+
+    const filesCopied: string[] = []
+    await copyDirectory(providerDir, targetDir, filesCopied)
+
+    const envExamplePath = join(targetDir, '.env.example')
+    const envPath = join(targetDir, '.env')
+    let envExample: string | undefined
+    if (await pathExists(envExamplePath)) {
+      envExample = await readFile(envExamplePath, 'utf8')
+      await writeEnvFile(envPath, envExample)
+      filesCopied.push(relative(process.cwd(), envPath))
+    }
+
+    if (overwrite.previousEnv !== undefined) {
+      if (overwrite.previousProvider === provider.id) {
+        await writeEnvFile(envPath, overwrite.previousEnv)
+      } else {
+        const backupPath = join(targetDir, '.env.bak')
+        await writeEnvFile(backupPath, overwrite.previousEnv)
+        filesCopied.push(relative(process.cwd(), backupPath))
+      }
+    }
+
+    await writeGeneratedPackageJson({ targetDir, capability, provider, filesCopied })
+    await writeSmokeTest({ targetDir, capability, provider, filesCopied })
+
+    const dependencies = await readProviderDependencies(providerDir)
+    const metadata = {
+      generator: 'backkit',
+      generatorVersion: readCliVersion(),
+      capability: capability.id,
+      capabilityVersion: capability.version,
+      provider: provider.id,
+      providerVersion: provider.version,
+      mode: 'legacy-source-copy',
+      installedAt: new Date().toISOString(),
+    }
+    const metaPath = join(targetDir, 'backkit.json')
+    await writeTargetFile(metaPath, `${JSON.stringify(metadata, null, 2)}\n`)
+    filesCopied.push(relative(process.cwd(), metaPath))
+
+    return {
+      targetDir,
+      filesCopied,
+      dependencies,
+      mode: 'legacy-source-copy',
+      ...(overwrite.backupDir ? { backupDir: overwrite.backupDir } : {}),
+    }
+  } catch (error) {
+    let restored = false
+    if (overwrite.backupDir) {
+      try {
+        await restoreBackup(overwrite.backupDir, targetDir)
+        restored = true
+      } catch {
+        restored = false
+      }
     } else {
-      const backupPath = join(targetDir, '.env.bak')
-      await writeFile(backupPath, previousEnv, { mode: 0o600 })
-      filesCopied.push(relative(process.cwd(), backupPath))
+      await rm(targetDir, { recursive: true, force: true }).catch(() => undefined)
     }
+    const message = error instanceof Error ? error.message : String(error)
+    const backupNote = overwrite.backupDir
+      ? restored
+        ? ` Previous contents were restored from ${overwrite.backupDir}.`
+        : ` Backup remains available at ${overwrite.backupDir}.`
+      : ''
+    throw new ScaffoldError(
+      `Failed to generate ${targetDir}: ${message}.${backupNote}`,
+      error instanceof ScaffoldError ? error.code : 'SCAFFOLD_FAILED',
+    )
   }
+}
 
-  await writeGeneratedPackageJson({
-    targetDir,
-    capability,
-    provider,
-    filesCopied,
-  })
-  await writeSmokeTest({ targetDir, capability, provider, filesCopied })
+async function writeTargetFile(path: string, content: string): Promise<void> {
+  await mkdir(join(path, '..'), { recursive: true })
+  await writeFile(path, content)
+}
 
-  const dependencies = await readProviderDependencies(providerDir)
-
-  const backkitJson = {
-    capability: capability.id,
-    capabilityVersion: capability.version,
-    provider: provider.id,
-    providerVersion: provider.version,
-    installedAt: new Date().toISOString(),
-  }
-  const metaPath = join(targetDir, 'backkit.json')
-  await writeFile(metaPath, `${JSON.stringify(backkitJson, null, 2)}\n`)
-  filesCopied.push(relative(process.cwd(), metaPath))
-
-  return { targetDir, filesCopied, dependencies }
+async function writeEnvFile(path: string, content: string): Promise<void> {
+  await mkdir(join(path, '..'), { recursive: true })
+  await writeFile(path, content, { mode: 0o600 })
+  await chmod(path, 0o600)
 }
 
 async function pathExists(path: string): Promise<boolean> {
@@ -122,6 +361,14 @@ async function pathExists(path: string): Promise<boolean> {
     return true
   } catch {
     return false
+  }
+}
+
+async function readTextIfExists(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, 'utf8')
+  } catch {
+    return null
   }
 }
 
@@ -196,6 +443,7 @@ async function writeGeneratedPackageJson(options: {
   delete pkg.bugs
   delete pkg.exports
   delete pkg.files
+  delete pkg.prepack
 
   await writeFile(packagePath, `${JSON.stringify(pkg, null, 2)}\n`)
   filesCopied.push(relative(process.cwd(), packagePath))
@@ -213,35 +461,7 @@ async function writeSmokeTest(options: {
   const testPath = join(testsDir, 'smoke.test.ts')
 
   let content: string
-  if (capability.id === 'email') {
-    const invalidConfig =
-      provider.id === 'smtp' ? `{ host: '', port: 0, user: '', password: '' }` : `{ apiKey: '' }`
-    content = `import { describe, expect, it } from 'vitest'
-import { createEmailService, EmailError, SendEmailInputSchema } from '../src/index.js'
-
-describe('generated ${capability.id} provider (${provider.id})', () => {
-  it('validates email input before sending', () => {
-    const valid = {
-      from: { address: 'sender@example.com' },
-      to: [{ address: 'recipient@example.com' }],
-      subject: 'Hello',
-      text: 'Hello from the generated provider.',
-    }
-    expect(SendEmailInputSchema.safeParse(valid).success).toBe(true)
-    expect(
-      SendEmailInputSchema.safeParse({
-        ...valid,
-        subject: 'Hello\\r\\nBcc: injected@example.com',
-      }).success,
-    ).toBe(false)
-  })
-
-  it('rejects invalid configuration at construction', () => {
-    expect(() => createEmailService(${invalidConfig})).toThrow(EmailError)
-  })
-})
-`
-  } else if (capability.id === 'storage') {
+  if (capability.id === 'storage') {
     content = `import { describe, expect, it } from 'vitest'
 import { createStorageService, StorageError } from '../src/index.js'
 

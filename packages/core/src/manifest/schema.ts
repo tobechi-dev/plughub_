@@ -1,3 +1,4 @@
+import semver from 'semver'
 import { z } from 'zod'
 
 // --- Primitives ---
@@ -15,6 +16,89 @@ const SemverSchema = z
   .regex(/^\d+\.\d+\.\d+(?:-[\w.]+)?$/, 'Must be a valid semver version')
 
 const StatusSchema = z.enum(['experimental', 'beta', 'stable'])
+
+const PackageNameSchema = z
+  .string()
+  .min(1)
+  .max(214)
+  .regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/, 'Must be a valid npm package name')
+
+const PlughubPackageNameSchema = z
+  .string()
+  .min(1)
+  .max(214)
+  .regex(/^@plughub_\/[a-z0-9][a-z0-9-]*$/, 'Must be a @plughub_/ package name')
+
+const SemverRangeSchema = z
+  .string()
+  .trim()
+  .min(1, 'Range is required')
+  .max(256, 'Range is too long')
+  .refine((value) => semver.validRange(value) !== null, 'Must be a valid semver range')
+
+const PackageRefSchema = z
+  .object({
+    name: PackageNameSchema,
+    range: SemverRangeSchema,
+  })
+  .strict()
+
+const PlughubPackageRefSchema = z
+  .object({
+    name: PlughubPackageNameSchema,
+    range: SemverRangeSchema,
+  })
+  .strict()
+
+export const IntegrationSchema = z
+  .object({
+    id: IdSchema,
+    mode: z.enum(['http']),
+    package: PlughubPackageRefSchema,
+    optional: z.boolean().default(true),
+    hostDependencies: z.array(PackageRefSchema).default([]),
+  })
+  .strict()
+  .superRefine((integration, ctx) => {
+    const seen = new Set<string>()
+    integration.hostDependencies.forEach((dependency, index) => {
+      if (seen.has(dependency.name)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['hostDependencies', index, 'name'],
+          message: `Duplicate host dependency ${dependency.name}`,
+        })
+      }
+      seen.add(dependency.name)
+    })
+  })
+
+export const CapabilityPackagesSchema = z
+  .object({
+    canonical: PlughubPackageRefSchema,
+    integrations: z.array(IntegrationSchema).default([]),
+  })
+  .strict()
+  .superRefine((packages, ctx) => {
+    const seen = new Set<string>()
+    packages.integrations.forEach((integration, index) => {
+      if (seen.has(integration.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['integrations', index, 'id'],
+          message: `Duplicate integration id ${integration.id}`,
+        })
+      }
+      seen.add(integration.id)
+    })
+  })
+
+export const ProviderPackagesSchema = z
+  .object({
+    provider: PlughubPackageRefSchema,
+    canonical: PlughubPackageRefSchema,
+  })
+  .strict()
 
 // --- Capability ---
 
@@ -40,6 +124,7 @@ export const CapabilityManifestSchema = z.object({
   contracts: z.array(ContractRefSchema).min(1),
   exports: z.array(ExportSchema).min(1),
   tags: z.array(z.string()).default([]),
+  packages: CapabilityPackagesSchema.optional(),
 })
 
 // --- Provider ---
@@ -94,6 +179,7 @@ export const ProviderManifestSchema = z.object({
   config: z.record(z.string(), ConfigFieldSchema).default({}),
   deploy: DeploySchema.optional(),
   contractTest: z.string().optional(),
+  packages: ProviderPackagesSchema.optional(),
 })
 
 // --- Union ---
@@ -109,3 +195,7 @@ export type Manifest = z.infer<typeof ManifestSchema>
 export type ConfigField = z.infer<typeof ConfigFieldSchema>
 export type ContractRef = z.infer<typeof ContractRefSchema>
 export type ExportDef = z.infer<typeof ExportSchema>
+export type PackageRef = z.infer<typeof PackageRefSchema>
+export type Integration = z.infer<typeof IntegrationSchema>
+export type CapabilityPackages = z.infer<typeof CapabilityPackagesSchema>
+export type ProviderPackages = z.infer<typeof ProviderPackagesSchema>

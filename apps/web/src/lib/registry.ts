@@ -18,6 +18,9 @@ export function installCommand(capabilityId: string, providerId?: string): strin
 }
 
 export function libraryInstallCommand(capabilityId: string, providerId: string): string {
+  if (capabilityId === 'email') {
+    return `npm install @plughub_/email @plughub_/provider-email-${providerId}`
+  }
   return `npm install @plughub_/provider-${capabilityId}-${providerId}`
 }
 

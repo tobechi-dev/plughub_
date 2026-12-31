@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { type ResendConfig, type ResolvedResendConfig, resolveResendConfig } from '../config.js'
-import { EmailError } from '../errors.js'
+import { EmailError } from '@plughub_/email'
 import {
   createRequestSignal,
-  isRetryableHttpStatus,
-  parseRetryAfter,
+  type OutgoingMail,
   runWithRetries,
-} from '../reliability.js'
-import type { OutgoingMail, Transport, TransportSendOptions } from '../transport.js'
+  type Transport,
+  type TransportSendOptions,
+} from '@plughub_/email/provider'
+import { type ResendConfig, type ResolvedResendConfig, resolveResendConfig } from '../config.js'
+import { isRetryableHttpStatus, parseRetryAfter } from '../http-retry.js'
 
 const RESEND_API_URL = 'https://api.resend.com/emails'
 

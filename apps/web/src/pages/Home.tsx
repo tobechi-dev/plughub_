@@ -37,24 +37,17 @@ storage  Storage  0.1.0    experimental  s3`
 const TREE = `your-app/
 ├── src/
 ├── backend/
-│   └── email/
-│       ├── .env
+│   └── email/                  # optional Backkit glue
+│       ├── .env                # mode 0600
 │       ├── .env.example
-│       ├── CHANGELOG.md
-│       ├── LICENSE
 │       ├── README.md
 │       ├── backkit.json
-│       ├── package.json
-│       ├── provider.yaml
-│       ├── tsconfig.json
+│       ├── package.json        # @plughub_/email + provider only
 │       ├── src/
-│       │   ├── index.ts
-│       │   ├── lib.ts
-│       │   ├── main.ts
-│       │   ├── ...
-│       │   └── transports/
-│       └── tests/
-│           └── smoke.test.ts
+│       │   └── email.ts        # thin glue, no copied runtime
+│       ├── tests/
+│       │   └── smoke.test.ts
+│       └── tsconfig.json       # --http adds src/app.ts + src/main.ts
 ├── backkit.json
 └── package.json`
 
@@ -64,7 +57,13 @@ const CONTRACT_SURFACE = capabilityEntries.flatMap((capability) =>
 
 const LIBRARY_SNIPPET = `import { createEmailService, loadConfig } from '@plughub_/provider-email-resend'
 
-const email = createEmailService(loadConfig())`
+const email = createEmailService(loadConfig())
+const result = await email.sendEmail({
+  from: { address: 'you@example.com' },
+  to: [{ address: 'dev@example.com' }],
+  subject: 'Hello from Plughub',
+  text: 'Sent in-process.',
+})`
 
 const COMMUNITY_LINKS = [
   {
@@ -147,32 +146,36 @@ export function Home() {
           <div className="min-w-0 rise-in">
             <p className="eyebrow">
               <span className="h-1.5 w-1.5 rounded-full bg-ink" aria-hidden="true" />
-              Open-source backend registry
+              Package-first backend registry
             </p>
 
             <h1 className="mt-5 max-w-[14ch] font-display text-[clamp(2.6rem,7.4vw,5.6rem)] font-bold leading-[0.93] tracking-[-0.05em] sm:max-w-[13ch]">
-              Backend plumbing you can <span className="hero-mark">scaffold or import.</span>
+              Backend plumbing you can <span className="hero-mark">install or generate.</span>
             </h1>
 
             <p className="mt-6 max-w-lg text-[16px] leading-relaxed text-muted md:text-[17px]">
-              Plughub is an open-source registry of backend capabilities for Node. Copy a provider's
-              TypeScript source into your repo with the backkit CLI, or install the same provider as
-              an npm package and import it in-process. Both paths share the same code and contracts.
+              Plughub is an open-source, package-first registry of backend capabilities for Node.
+              Install the canonical runtime and provider packages and import them in-process, or use
+              the optional backkit CLI to generate thin project glue. Contracts stay open and
+              providers stay replaceable.
             </p>
 
             <div className="mt-8 w-full max-w-xl space-y-4">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-                  Scaffold · code generation
+                  Packages · primary
                 </p>
-                <CopyCommand command="npx @plughub_/backkit init" className="mt-1.5 w-full" />
+                <CopyCommand
+                  command="npm install @plughub_/email @plughub_/provider-email-resend"
+                  className="mt-1.5 w-full"
+                />
               </div>
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-                  Library · npm package
+                  Optional Backkit glue · in-process default
                 </p>
                 <CopyCommand
-                  command="npm install @plughub_/provider-email-resend"
+                  command="npx @plughub_/backkit add email --provider resend"
                   tone="light"
                   className="mt-1.5 w-full"
                 />
@@ -191,7 +194,7 @@ export function Home() {
                 { value: String(capabilityCount), label: 'capabilities' },
                 { value: String(providerCount), label: 'providers' },
                 { value: 'Apache-2.0', label: 'license' },
-                { value: '2', label: 'delivery modes' },
+                { value: 'Optional', label: 'Backkit glue' },
               ].map((fact) => (
                 <div
                   key={fact.label}
@@ -252,10 +255,11 @@ export function Home() {
               </div>
               <div className="border-t border-white/10 px-3 py-4 sm:px-5">
                 <p className="font-mono text-[11px] leading-relaxed text-white/55">
-                  Every provider listed here is available as scaffolded source and as an npm
-                  package. Registry data is read from{' '}
-                  <span className="text-white/70">registry/*</span> when this site builds, so this
-                  page cannot invent capabilities.
+                  Packages are the runtime: email providers depend on{' '}
+                  <span className="text-white/70">@plughub_/email</span>, and{' '}
+                  <span className="text-white/70">@plughub_/email-hono</span> is optional app-owned
+                  HTTP. Backkit is optional glue; Storage S3 keeps its legacy source-copy scaffold.
+                  Registry data is read when this site builds.
                 </p>
               </div>
             </div>
@@ -315,23 +319,26 @@ export function Home() {
           <div className="space-y-5 text-[15.5px] leading-[1.75] text-muted">
             <p>
               Most backend tools ask you to move your data path onto their runtime. Plughub does the
-              opposite. It publishes known-good provider implementations and lets you consume them
-              two ways: copy the TypeScript source into your project, or install the provider
-              package from npm and import it in-process.
+              opposite. It publishes packages and contracts you own in your own process: install the
+              canonical runtime and a provider package, or use the optional backkit CLI to generate
+              thin project glue that depends on those packages.
             </p>
             <p>
-              Each capability is defined by a contract. Both email providers run the same shared
-              contract suite; storage ships adapter tests against the S3 client. Email works through
-              Resend or any SMTP server. Storage talks to any S3-compatible endpoint, including
-              MinIO and Cloudflare R2. Both delivery modes use the same provider implementations.
+              Email is package-first. <code className="inline-code">@plughub_/email</code> owns the
+              shared schemas, errors, bounded status store, service API, and provider-authoring API.
+              Resend and SMTP provider packages depend on it and own only their configuration and
+              transport. Optional HTTP routes live in{' '}
+              <code className="inline-code">@plughub_/email-hono</code>; Storage talks to any
+              S3-compatible endpoint, including MinIO and Cloudflare R2, through its provider
+              package or legacy source-copy scaffold.
             </p>
             <p>
               The trade-off is honest. Everything in the registry is currently{' '}
-              <strong className="font-semibold text-ink">experimental</strong>, and there is no
-              upgrade command for scaffolded code: that copy is a snapshot. Library packages update
-              through your package manager like any other dependency. Both can change in a minor
-              version. If that is not fine for your project, the docs say so instead of pretending
-              otherwise.
+              <strong className="font-semibold text-ink">experimental</strong>. Package versions are
+              independent and provider packages declare explicit compatible canonical ranges.
+              Backkit email glue is thin and optional: update its package dependencies, or
+              regenerate with <code className="inline-code">--force</code> after a backup. Legacy
+              copied-source projects are frozen snapshots with a documented migration path.
             </p>
             <Link
               to="/docs/concepts"
@@ -348,27 +355,69 @@ export function Home() {
         <div className="page-shell py-16 md:py-24">
           <SectionHeading
             eyebrow="How it works"
-            title="Scaffold the source or install the package."
-            body="Both paths start from the same registry entry and share the same provider code and contract. Choose the one that matches how you want to own and update it."
+            title="Install the packages. Generate optional glue."
+            body="Packages own the runtime. Backkit is an optional installer and glue generator that writes thin, project-owned files depending on those packages."
           />
 
           <div className="mt-12 grid gap-5 lg:grid-cols-2">
             <article className="flex min-w-0 flex-col rounded-xl border border-rule bg-paper p-5 sm:p-6 md:p-7">
               <div className="flex items-baseline justify-between gap-4">
                 <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
-                  01 · Scaffold
+                  01 · Packages
+                </span>
+                <Package className="h-4 w-4 shrink-0 text-muted" />
+              </div>
+              <h3 className="mt-5 break-words font-display text-[26px] font-semibold tracking-[-0.02em]">
+                Install the runtime and provider packages.
+              </h3>
+              <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
+                Install <code className="inline-code">@plughub_/email</code> with a provider such as{' '}
+                <code className="inline-code">@plughub_/provider-email-resend</code>, then import{' '}
+                <code className="inline-code">createEmailService</code> and{' '}
+                <code className="inline-code">loadConfig</code> in-process. Add optional{' '}
+                <code className="inline-code">@plughub_/email-hono</code> only when you need HTTP
+                routes; provider packages never start a server.
+              </p>
+              <CopyCommand
+                command="npm install @plughub_/email @plughub_/provider-email-resend"
+                tone="light"
+                size="sm"
+                className="mt-6"
+              />
+              <pre className="mt-3 min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-rule bg-paper-2 p-4 font-mono text-[11.5px] leading-5 text-ink/85">
+                {LIBRARY_SNIPPET}
+              </pre>
+              <p className="mt-4 flex-1 text-[12.5px] leading-relaxed text-muted">
+                Updates follow <code className="inline-code">package.json</code> and your lockfile.
+                Keep one compatible <code className="inline-code">@plughub_/email</code> copy so{' '}
+                <code className="inline-code">EmailError</code>, schemas, and types keep shared
+                identity.
+              </p>
+              <Link
+                to="/docs/quickstart"
+                className="group mt-5 inline-flex items-center gap-2 self-start border-b border-ink/25 pb-1 font-mono text-[11px] uppercase tracking-[0.13em] text-ink transition-colors hover:border-ink"
+              >
+                Package quickstart
+                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+              </Link>
+            </article>
+
+            <article className="flex min-w-0 flex-col rounded-xl border border-rule bg-paper p-5 sm:p-6 md:p-7">
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
+                  02 · Optional Backkit glue
                 </span>
                 <Terminal className="h-4 w-4 shrink-0 text-muted" />
               </div>
               <h3 className="mt-5 break-words font-display text-[26px] font-semibold tracking-[-0.02em]">
-                Generate editable TypeScript in your repo.
+                Generate a thin project when you want files.
               </h3>
               <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
-                <code className="inline-code">backkit add</code> copies the provider's source,{' '}
-                <code className="inline-code">package.json</code>, and config files into{' '}
-                <code className="inline-code">./backend/&lt;capability&gt;/</code>, plus a{' '}
-                <code className="inline-code">backkit.json</code> record. Run email as an HTTP
-                service or import it in-process; storage is in-process only.
+                <code className="inline-code">backkit add email</code> writes project-owned glue in{' '}
+                <code className="inline-code">./backend/email/</code> that depends on the packages.
+                It defaults to in-process; <code className="inline-code">--http</code> explicitly
+                adds an app-owned HTTP bootstrap with loopback defaults, request guardrails, and
+                security warnings.
               </p>
               <CopyCommand
                 command="npx @plughub_/backkit add email --provider resend"
@@ -377,9 +426,12 @@ export function Home() {
                 className="mt-6"
               />
               <p className="mt-4 flex-1 text-[12.5px] leading-relaxed text-muted">
-                A scaffold is a snapshot. There is no upgrade command, so updating means
-                regenerating with --force (or removing the directory) and scaffolding the new
-                version.
+                <code className="inline-code">--force</code> backs up the existing directory to a
+                sibling timestamped backup first; <code className="inline-code">.env</code> is
+                preserved for the same provider or saved as{' '}
+                <code className="inline-code">.env.bak</code> (mode 0600) on a provider switch. No
+                runtime source is copied, and missing package metadata fails clearly instead of
+                falling back to a source copy.
               </p>
               <Link
                 to="/docs/cli"
@@ -389,69 +441,30 @@ export function Home() {
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
               </Link>
             </article>
-
-            <article className="flex min-w-0 flex-col rounded-xl border border-rule bg-paper p-5 sm:p-6 md:p-7">
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
-                  02 · Library
-                </span>
-                <Package className="h-4 w-4 shrink-0 text-muted" />
-              </div>
-              <h3 className="mt-5 break-words font-display text-[26px] font-semibold tracking-[-0.02em]">
-                Install the provider package and import it.
-              </h3>
-              <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
-                The same provider is published as an npm package. Install it, then import{' '}
-                <code className="inline-code">createEmailService</code> or{' '}
-                <code className="inline-code">createStorageService</code> and{' '}
-                <code className="inline-code">loadConfig</code> in-process. Nothing is generated.
-              </p>
-              <CopyCommand
-                command="npm install @plughub_/provider-email-resend"
-                tone="light"
-                size="sm"
-                className="mt-6"
-              />
-              <pre className="mt-3 min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-rule bg-paper-2 p-4 font-mono text-[11.5px] leading-5 text-ink/85">
-                {LIBRARY_SNIPPET}
-              </pre>
-              <p className="mt-4 flex-1 text-[12.5px] leading-relaxed text-muted">
-                <code className="inline-code">loadConfig()</code> reads{' '}
-                <code className="inline-code">process.env</code>; load{' '}
-                <code className="inline-code">.env</code> with your runtime or pass a config object.
-                Updates follow your lockfile.
-              </p>
-              <Link
-                to="/docs/quickstart"
-                className="group mt-5 inline-flex items-center gap-2 self-start border-b border-ink/25 pb-1 font-mono text-[11px] uppercase tracking-[0.13em] text-ink transition-colors hover:border-ink"
-              >
-                Library quickstart
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-              </Link>
-            </article>
           </div>
 
           <div className="mt-6 grid gap-6 rounded-xl border border-rule bg-paper p-6 md:grid-cols-[0.85fr_1.15fr] md:p-8">
             <div className="min-w-0">
               <p className="eyebrow">
                 <Package className="h-3 w-3" aria-hidden="true" />
-                Scaffold output
+                Generated glue
               </p>
               <h3 className="mt-3 font-display text-2xl font-semibold tracking-[-0.02em]">
-                A real directory, not a black box.
+                Glue, not a copied runtime.
               </h3>
               <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
-                Scaffolding writes the provider source, a private local{' '}
-                <code className="inline-code">package.json</code> with build/typecheck/test scripts
-                (email also gets <code className="inline-code">dev</code> and{' '}
-                <code className="inline-code">start</code>), configuration files, and a{' '}
-                <code className="inline-code">backkit.json</code> record beside it. The
-                project-level <code className="inline-code">backkit.json</code> is written by{' '}
-                <code className="inline-code">init</code> and updated by{' '}
-                <code className="inline-code">add</code> when present; each capability gets its own
-                copy. SMTP scaffolds also include a Mailpit{' '}
-                <code className="inline-code">docker-compose.yml</code>. Library installs skip this
-                directory and live in <code className="inline-code">node_modules</code>.
+                Email generation writes a private local{' '}
+                <code className="inline-code">package.json</code> depending only on{' '}
+                <code className="inline-code">@plughub_/email</code> and the selected provider, thin{' '}
+                <code className="inline-code">src/email.ts</code> glue, config/tests, and a{' '}
+                <code className="inline-code">backkit.json</code> metadata record.{' '}
+                <code className="inline-code">--http</code> adds{' '}
+                <code className="inline-code">src/app.ts</code>,{' '}
+                <code className="inline-code">src/main.ts</code>, Hono dependencies, and{' '}
+                <code className="inline-code">dev</code>/<code className="inline-code">start</code>{' '}
+                scripts. <code className="inline-code">--force</code> backs up the existing
+                directory first. Storage S3 still uses its legacy source-copy scaffold (in-process
+                only).
               </p>
               <Link
                 to="/docs/cli"
@@ -472,14 +485,15 @@ export function Home() {
         <div className="page-shell py-16 md:py-24">
           <SectionHeading
             eyebrow="The registry"
-            title="One registry, two ways to ship each capability."
-            body="These cards come from the same manifests the CLI and npm packages are built from. Every listed capability is available as scaffolded source and as provider npm packages."
+            title="One registry, package-first with optional glue."
+            body="These cards come from the same manifests the CLI and packages use. Email is package-first with optional Backkit glue; Storage S3 offers a package and a legacy source-copy scaffold."
             action={{ label: 'Browse the registry', to: '/registry' }}
           />
 
           <div className="mt-12 grid gap-5 md:grid-cols-2">
             {capabilityEntries.map((capability, index) => {
               const firstProvider = capability.providers[0]
+              const isEmail = capability.manifest.id === 'email'
               const command = installCommand(
                 capability.manifest.id,
                 capability.providers.length > 1 ? firstProvider?.id : undefined,
@@ -532,13 +546,7 @@ export function Home() {
                     <div className="mt-auto space-y-3 pt-6">
                       <div>
                         <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted">
-                          Scaffold · code generation
-                        </p>
-                        <CopyCommand command={command} tone="light" size="sm" className="mt-1.5" />
-                      </div>
-                      <div>
-                        <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted">
-                          Library · npm package
+                          Packages · npm install
                         </p>
                         <div className="mt-1.5 space-y-1.5">
                           {capability.providers.map((provider) => (
@@ -551,10 +559,31 @@ export function Home() {
                           ))}
                         </div>
                       </div>
+                      <div>
+                        <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted">
+                          {isEmail
+                            ? 'Optional Backkit glue · in-process default'
+                            : 'Legacy Backkit scaffold · source copy'}
+                        </p>
+                        <CopyCommand command={command} tone="light" size="sm" className="mt-1.5" />
+                      </div>
+                      {isEmail && firstProvider && (
+                        <div>
+                          <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted">
+                            Optional HTTP opt-in · app-owned server
+                          </p>
+                          <CopyCommand
+                            command={`npx @plughub_/backkit add email --provider ${firstProvider.id} --http`}
+                            tone="light"
+                            size="sm"
+                            className="mt-1.5"
+                          />
+                        </div>
+                      )}
                       <p className="break-words font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
                         {capability.providers.length > 1
-                          ? `${capability.providers.length} providers · pass --provider to scaffold a specific one`
-                          : 'One provider · scaffold or install the same package'}
+                          ? `${capability.providers.length} providers · pass --provider to choose one`
+                          : 'One provider · package install or legacy source-copy scaffold'}
                       </p>
                     </div>
                   </div>
@@ -566,9 +595,12 @@ export function Home() {
           <div className="mt-6 flex flex-col gap-3 border-t border-rule pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="max-w-2xl text-[12.5px] leading-relaxed text-muted">
               <Check className="mr-1.5 inline h-3.5 w-3.5 text-ink" />
-              Email scaffold runs over HTTP or in-process; npm email packages never start an HTTP
-              server. Storage is in-process in both delivery modes. Provider packages are
-              experimental like the rest of the registry.
+              Email packages never start an HTTP server. Optional{' '}
+              <code className="inline-code">@plughub_/email-hono</code> exports{' '}
+              <code className="inline-code">createEmailApp(service)</code> and adds no auth, rate
+              limit, body cap, or TLS — SEC-02 remains open. Backkit{' '}
+              <code className="inline-code">--http</code> adds baseline loopback-first guardrails
+              and warnings, not full hardening. Storage is in-process only.
             </p>
             <a
               href={NPM_URL}
@@ -587,7 +619,7 @@ export function Home() {
           <SectionHeading
             eyebrow="Swapping providers"
             title="The seam is the contract. Be precise about the cost."
-            body="Scaffolded source and npm packages share the same contract shapes. An HTTP service keeps calling code untouched across swaps; an in-process import also carries the provider's config type, whether it comes from ./backend or from a package."
+            body="Packages share canonical contract shapes. An app-owned HTTP service keeps caller code untouched across swaps; an in-process import also carries the provider's config type. Optional Backkit glue is generated from the same registry metadata."
           />
 
           <div className="mt-10">
@@ -598,18 +630,18 @@ export function Home() {
             {[
               {
                 icon: Server,
-                title: 'Scaffold email as a service',
-                body: 'Run the scaffolded backend/email service and POST /emails, GET /emails/:id, or GET /health on port 8787. Any language can call it; npm email packages never start an HTTP server.',
+                title: 'Optional Hono HTTP adapter',
+                body: '@plughub_/email-hono exports createEmailApp(service), a service-only Hono app with POST /emails, GET /emails/:id, and GET /health. It does not listen or add auth, rate limits, body limits, or TLS — SEC-02 remains open.',
               },
               {
                 icon: Terminal,
-                title: 'Or import the provider',
-                body: 'createEmailService comes from scaffolded source or @plughub_/provider-email-*. Swapping changes the provider config type.',
+                title: 'Backkit glue is optional',
+                body: 'backkit add email defaults to in-process package glue with no copied runtime. --http explicitly adds an app-owned bootstrap with loopback default, body cap, timeout, concurrency bound, graceful shutdown, and warnings.',
               },
               {
                 icon: Boxes,
-                title: 'Storage stays in-process',
-                body: 'createStorageService talks to S3-compatible endpoints from generated source or @plughub_/provider-storage-s3. No HTTP server yet.',
+                title: 'Storage stays legacy',
+                body: '@plughub_/provider-storage-s3 and the legacy source-copy Backkit scaffold both run in-process against S3-compatible endpoints. No HTTP server exists yet, and Storage migration is a separate follow-up.',
               },
             ].map((item) => (
               <div key={item.title} className="rounded-lg border border-rule bg-paper p-5">
@@ -733,29 +765,29 @@ export function Home() {
               providers
             </p>
             <h2 className="mt-4 max-w-2xl font-display text-4xl font-bold leading-[0.98] tracking-[-0.04em] md:text-6xl">
-              Ship the backend. Keep the source, or just the package.
+              Ship the backend. Install the packages, or generate the glue.
             </h2>
             <p className="mt-4 max-w-md text-[15px] leading-relaxed text-paper/60">
-              Start with email or storage. Scaffold editable TypeScript into your repo, or install
-              the same provider from npm and import it in-process. Both paths are experimental, and
-              the docs say what that costs.
+              Start with email or storage. Install the packages and import them in-process, or let
+              Backkit generate thin project glue when you want files. Email HTTP is optional and
+              app-owned; everything is experimental, and the docs say what that costs.
             </p>
           </div>
           <div className="space-y-4">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-paper/50">
-                Scaffold · code generation
+                Packages · primary
               </p>
-              <CopyCommand command="npx @plughub_/backkit init" className="mt-1.5" />
+              <CopyCommand
+                command="npm install @plughub_/email @plughub_/provider-email-resend"
+                className="mt-1.5"
+              />
             </div>
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-paper/50">
-                Library · npm package
+                Optional Backkit glue
               </p>
-              <CopyCommand
-                command="npm install @plughub_/provider-email-resend"
-                className="mt-1.5"
-              />
+              <CopyCommand command="npx @plughub_/backkit init" className="mt-1.5" />
             </div>
             <div className="flex flex-wrap gap-4 font-mono text-[10.5px] uppercase tracking-[0.12em]">
               <Link

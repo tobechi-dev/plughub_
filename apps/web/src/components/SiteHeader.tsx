@@ -41,7 +41,7 @@ export function SiteHeader() {
             className="flex items-center gap-2 transition-colors hover:text-accent"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-            backkit 0.1.1 is on npm
+            backkit is on npm
             <ArrowUpRight className="h-3 w-3" />
           </a>
           <div className="hidden items-center gap-4 sm:flex">

@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 export const SITE_NAME = 'Plughub'
 export const SITE_URL = 'https://plughub-navy.vercel.app'
 export const SITE_DESCRIPTION =
-  'An open-source registry of backend capabilities for Node. Scaffold TypeScript source into your repo with the backkit CLI, or install the same providers as npm packages and import them in-process.'
+  'An open-source, package-first registry of backend capabilities for Node. Install the canonical runtime and provider packages, or use the optional backkit CLI to generate thin project glue.'
 export const GITHUB_URL = 'https://github.com/tobechi-dev/plughub_'
 export const NPM_URL = 'https://www.npmjs.com/package/@plughub_/backkit'
 
@@ -21,7 +21,7 @@ export function usePageMeta(title: string, description = SITE_DESCRIPTION): void
   useEffect(() => {
     const fullTitle =
       title === SITE_NAME
-        ? `${SITE_NAME} — scaffold or import backend capabilities`
+        ? `${SITE_NAME} — package-first backend capabilities for Node`
         : `${title} · ${SITE_NAME}`
     document.title = fullTitle
 

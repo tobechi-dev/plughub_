@@ -9,6 +9,13 @@ status: experimental
 selfHosted: false
 managed: true
 language: typescript
+packages:
+  provider:
+    name: "@plughub_/provider-email-resend"
+    range: "^0.2.0"
+  canonical:
+    name: "@plughub_/email"
+    range: "^0.1.0"
 config:
   RESEND_API_KEY:
     type: string
@@ -31,7 +38,11 @@ config:
     description: Base retry backoff in milliseconds (0-60000).
     default: 200
 deploy:
-  type: process
+  type: none
   notes: |
-    Runs as a Node process. No local SMTP server required.
-contractTest: ./tests/contract.test.ts
+    Library-first provider package. Import createEmailService() in-process, or wire
+    it into an app-owned HTTP server with the optional @plughub_/email-hono adapter.
+    No HTTP server starts by default; the package does not include an HTTP bootstrap
+    or createServer helper. An optional HTTP scaffold requires explicit opt-in and
+    is not production-hardened (SEC-02 remains open: no authentication, authorization,
+    rate limiting, or TLS; loopback default only).

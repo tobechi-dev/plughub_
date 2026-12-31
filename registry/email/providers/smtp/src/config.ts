@@ -1,16 +1,17 @@
-import { z } from 'zod'
+import { EmailError } from '@plughub_/email'
 import {
   booleanFromUnknown,
   boundedInteger,
+  DEFAULT_RETRY_BASE_DELAY_MS,
+  DEFAULT_TIMEOUT_MS,
   formatConfigIssues,
   omitUndefined,
   optionalBooleanFromUnknown,
   secretRequiredString,
   trimmedNonWhitespaceString,
   trimmedRequiredString,
-} from './config-utils.js'
-import { EmailError } from './errors.js'
-import { DEFAULT_RETRY_BASE_DELAY_MS, DEFAULT_TIMEOUT_MS } from './reliability.js'
+} from '@plughub_/email/provider'
+import { z } from 'zod'
 
 /** SMTP sends are non-idempotent; retries are opt-in. */
 export const DEFAULT_SMTP_MAX_RETRIES = 0

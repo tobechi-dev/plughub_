@@ -38,4 +38,48 @@ describe('validateManifest', () => {
       expect(paths).toContain('exports')
     }
   })
+
+  it('preserves manifests without optional package metadata', () => {
+    const result = validateManifest({
+      schemaVersion: '1',
+      kind: 'provider',
+      id: 'smtp',
+      capability: 'email',
+      version: '0.1.0',
+      name: 'SMTP',
+      description: 'Send emails through SMTP',
+      status: 'experimental',
+      selfHosted: true,
+      managed: false,
+      language: 'typescript',
+    })
+    expect(result.ok).toBe(true)
+    if (result.ok && result.manifest.kind === 'provider') {
+      expect(result.manifest.packages).toBeUndefined()
+    }
+  })
+
+  it('reports nested paths for invalid package metadata', () => {
+    const result = validateManifest({
+      schemaVersion: '1',
+      kind: 'provider',
+      id: 'smtp',
+      capability: 'email',
+      version: '0.1.0',
+      name: 'SMTP',
+      description: 'Send emails through SMTP',
+      status: 'experimental',
+      selfHosted: true,
+      managed: false,
+      language: 'typescript',
+      packages: {
+        provider: { name: '@plughub_/provider-email-smtp', range: 'nope' },
+        canonical: { name: '@plughub_/email', range: '^0.1.0' },
+      },
+    })
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.issues.some((issue) => issue.path === 'packages.provider.range')).toBe(true)
+    }
+  })
 })

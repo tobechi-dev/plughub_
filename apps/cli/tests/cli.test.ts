@@ -118,7 +118,7 @@ describe('backkit CLI', () => {
       await mkdir(nested, { recursive: true })
       await writeFile(join(project, 'package-lock.json'), '{}')
 
-      const result = runCli(['add', 'email', '--provider', 'resend', '--no-install'], {
+      const result = runCli(['add', 'email', '--provider', 'resend', '--http', '--no-install'], {
         cwd: nested,
       })
       expect(result.status).toBe(0)
@@ -172,6 +172,30 @@ describe('backkit CLI', () => {
   )
 
   it(
+    'fails before scaffolding when root metadata has a malformed shape',
+    async () => {
+      const rootConfigPath = join(tmp, 'backkit.json')
+      const contents = `${JSON.stringify(
+        { version: 123, installed: 'oops', createdAt: false, extra: 'keep' },
+        null,
+        2,
+      )}\n`
+      await writeFile(rootConfigPath, contents)
+
+      const result = runCli(['add', 'email', '--provider', 'resend', '--no-install', '--json'])
+      expect(result.status).toBe(1)
+      const error = JSON.parse(result.stderr) as {
+        error: { code: string; hint?: string }
+      }
+      expect(error.error.code).toBe('INVALID_PROJECT_METADATA')
+      expect(error.error.hint).toContain('backkit.json')
+      expect(await readFile(rootConfigPath, 'utf8')).toBe(contents)
+      expect(existsSync(join(tmp, 'backend'))).toBe(false)
+    },
+    TEST_TIMEOUT,
+  )
+
+  it(
     'returns TARGET_EXISTS as JSON when the target exists and --force is absent',
     () => {
       expect(runCli(['add', 'email', '--provider', 'resend', '--json']).status).toBe(0)
@@ -207,15 +231,21 @@ describe('backkit CLI', () => {
 
       const switched = runCli(['add', 'email', '--provider', 'smtp', '--force', '--json'])
       expect(switched.status).toBe(0)
-      const result = JSON.parse(switched.stdout) as { filesCopied: string[] }
-      expect(result.filesCopied).toContain('backkit.json')
+      const result = JSON.parse(switched.stdout) as {
+        filesCopied: string[]
+        backupDir?: string
+      }
+      expect(result.filesCopied).toContain('backend/email/backkit.json')
       expect(result.filesCopied.some((entry) => entry.endsWith('.env.bak'))).toBe(true)
+      expect(result.backupDir).toBeDefined()
+      expect(existsSync(result.backupDir as string)).toBe(true)
 
       expect(existsSync(join(targetDir, 'src', 'transports', 'resend.ts'))).toBe(false)
-      expect(existsSync(join(targetDir, 'src', 'transports', 'nodemailer.ts'))).toBe(true)
+      expect(existsSync(join(targetDir, 'src', 'transports', 'nodemailer.ts'))).toBe(false)
+      expect(existsSync(join(targetDir, 'src', 'email.ts'))).toBe(true)
 
       const env = await readFile(join(targetDir, '.env'), 'utf8')
-      expect(env).toContain('SMTP_HOST=localhost')
+      expect(env).toContain('SMTP_HOST=replace-me')
       expect(env).not.toContain('RESEND_API_KEY')
 
       const envBackup = await readFile(join(targetDir, '.env.bak'), 'utf8')

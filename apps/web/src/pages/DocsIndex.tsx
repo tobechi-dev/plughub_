@@ -21,6 +21,7 @@ const ICONS: Record<string, typeof Compass> = {
   concepts: Layers,
   cli: Braces,
   registry: Boxes,
+  'email-packages-migration': Layers,
   troubleshooting: Wrench,
   community: HeartHandshake,
 }
@@ -51,7 +52,7 @@ function DocCard({ doc, index }: { doc: DocEntry; index: number }) {
 export function DocsIndex() {
   usePageMeta(
     'Documentation',
-    'Guides, CLI reference, registry details, and troubleshooting for both Plughub delivery modes: scaffolded source and npm provider packages.',
+    'Package-first guides, optional Backkit CLI reference, registry metadata, migration, and troubleshooting for Plughub capabilities.',
   )
 
   const start = docs.filter((doc) => doc.group === 'Start here')
@@ -69,18 +70,21 @@ export function DocsIndex() {
           Run it without guessing.
         </h1>
         <p className="mt-5 max-w-2xl text-[15.5px] leading-relaxed text-muted md:text-base">
-          Plughub is a small registry with two delivery modes: the backkit CLI scaffolds provider
-          source into your project, and provider packages on npm expose the same implementations for
-          in-process import. These pages explain both, what ships, and where the edges are. They are
-          written from the same Markdown that lives in <code className="inline-code">docs/</code> on
-          GitHub.
+          Plughub is package-first: the canonical runtime and provider packages are the primary way
+          to consume capabilities, and the optional backkit CLI generates thin project glue when you
+          want files checked in. These pages explain the packages, the optional Hono adapter,
+          Backkit behavior, legacy migration, and where the edges are. They are written from the
+          same Markdown that lives in <code className="inline-code">docs/</code> on GitHub.
         </p>
         <div className="mt-6 flex flex-wrap gap-2">
           <span className="rounded-full border border-rule bg-paper-2 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-            Scaffold · code generation
+            Package-first runtime
           </span>
           <span className="rounded-full border border-rule bg-paper-2 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-            Library · npm package
+            Optional Backkit glue
+          </span>
+          <span className="rounded-full border border-rule bg-paper-2 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+            SEC-02 open
           </span>
         </div>
       </div>
@@ -130,8 +134,9 @@ export function DocsIndex() {
             Give an agent the map, not a scraped page.
           </h2>
           <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-paper/60">
-            <code className="font-mono text-paper/85">/llms.txt</code> lists every doc for both
-            delivery modes, with package names, caveats, and canonical URLs. Open any page and use{' '}
+            <code className="font-mono text-paper/85">/llms.txt</code> lists every doc with
+            package-first guidance, optional Backkit behavior, SEC-02 caveats, and canonical URLs.
+            Open any page and use{' '}
             <strong className="font-semibold text-paper/90">Copy Markdown</strong> to paste the
             exact source into a prompt or an editor.
           </p>

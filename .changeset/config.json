@@ -10,7 +10,7 @@
     }
   ],
   "commit": false,
-  "ignore": [],
+  "ignore": ["@plughub_/backkit"],
   "fixed": [],
   "linked": [],
   "updateInternalDependencies": "patch",
