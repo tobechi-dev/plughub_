@@ -31,3 +31,17 @@ export function providerMode(provider: { selfHosted: boolean; managed: boolean }
   if (provider.managed) return 'Managed'
   return 'Local'
 }
+
+/** How a scaffolded capability can run, from the documented delivery modes. */
+export function scaffoldRunsAs(capabilityId: string): string {
+  return capabilityId === 'email' ? 'HTTP service or in-process import' : 'In-process only'
+}
+
+/** Service factory exported by the provider package for in-process use. */
+export function libraryFactoryName(capabilityId: string): string | undefined {
+  const factories: Record<string, string> = {
+    email: 'createEmailService',
+    storage: 'createStorageService',
+  }
+  return factories[capabilityId]
+}

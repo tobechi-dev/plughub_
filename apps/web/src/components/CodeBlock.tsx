@@ -1,6 +1,7 @@
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, X } from 'lucide-react'
 import { cn } from '../lib/cn'
-import { useCopy } from '../lib/useCopy'
+import { copyAnnouncement, useCopy } from '../lib/useCopy'
+import { ScrollRegion } from './ui/ScrollRegion'
 
 interface CodeBlockProps {
   code: string
@@ -8,6 +9,8 @@ interface CodeBlockProps {
   title?: string
   variant?: 'panel' | 'doc' | 'bare'
   className?: string
+  /** Unique accessible name for the focusable scroll region (repeated samples need this). */
+  regionLabel?: string
 }
 
 const LANG_LABELS: Record<string, string> = {
@@ -25,26 +28,42 @@ const LANG_LABELS: Record<string, string> = {
   http: 'http',
 }
 
-export function CodeBlock({ code, lang, title, variant = 'panel', className }: CodeBlockProps) {
-  const { copied, copy } = useCopy()
+export function CodeBlock({
+  code,
+  lang,
+  title,
+  variant = 'panel',
+  className,
+  regionLabel,
+}: CodeBlockProps) {
+  const { copied, failed, copy } = useCopy()
   const label = lang ? (LANG_LABELS[lang] ?? lang) : undefined
   const trimmed = code.replace(/\n$/, '')
+  const name = title ?? label ?? 'code'
+  const announcement = copyAnnouncement(copied, failed, `${label ?? 'code'} block`)
 
   const button = (
     <button
       type="button"
       onClick={() => void copy(trimmed)}
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors',
-        variant === 'doc'
-          ? 'border-white/15 bg-white/5 text-white/60 hover:border-accent/50 hover:text-accent'
-          : 'border-white/10 bg-white/5 text-white/60 hover:border-accent/50 hover:text-accent',
-      )}
-      aria-label={copied ? 'Copied' : 'Copy code'}
+      className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-[4px] border border-white/20 px-2.5 font-mono text-xs text-code-text transition-colors hover:border-signal-bright hover:text-signal-bright"
+      aria-label={copied ? 'Copied' : failed ? 'Copy failed. Try again' : `Copy ${name}`}
     >
-      {copied ? <Check className="h-3 w-3 text-accent" /> : <Copy className="h-3 w-3" />}
-      {copied ? 'Copied' : 'Copy'}
+      {copied ? (
+        <Check className="h-3.5 w-3.5 text-signal-bright" aria-hidden="true" />
+      ) : failed ? (
+        <X className="h-3.5 w-3.5 text-signal-bright" aria-hidden="true" />
+      ) : (
+        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
+      {copied ? 'Copied' : failed ? 'Failed' : 'Copy'}
     </button>
+  )
+
+  const status = (
+    <span role="status" aria-live="polite" className="sr-only">
+      {announcement}
+    </span>
   )
 
   if (variant === 'doc') {
@@ -54,42 +73,49 @@ export function CodeBlock({ code, lang, title, variant = 'panel', className }: C
           <span>{label ?? 'code'}</span>
           {button}
         </div>
-        <pre>
-          <code>{trimmed}</code>
-        </pre>
+        <ScrollRegion
+          label={regionLabel ?? `${label ?? 'text'} code sample`}
+          className="code-scroll"
+        >
+          <pre>
+            <code>{trimmed}</code>
+          </pre>
+        </ScrollRegion>
+        {status}
       </div>
     )
   }
 
   if (variant === 'bare') {
     return (
-      <pre className={cn('font-mono text-[13px] leading-6', className)}>
-        <code>{trimmed}</code>
-      </pre>
+      <ScrollRegion
+        label={regionLabel ?? `${label ?? 'code'} sample`}
+        className={cn('code-scroll', className)}
+      >
+        <pre className="font-mono text-sm leading-6">
+          <code>{trimmed}</code>
+        </pre>
+      </ScrollRegion>
     )
   }
 
   return (
     <div
       className={cn(
-        'min-w-0 max-w-full overflow-hidden rounded-xl border border-white/10 bg-[#10130f]',
+        'surface-dark min-w-0 max-w-full overflow-hidden rounded-[6px] border border-white/15 bg-ink text-code-text',
         className,
       )}
     >
-      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5">
-        <div className="flex min-w-0 items-center gap-2 font-mono text-[11px] uppercase tracking-[0.14em] text-white/45">
-          <span className="flex gap-1.5" aria-hidden="true">
-            <span className="h-2 w-2 rounded-full bg-white/15" />
-            <span className="h-2 w-2 rounded-full bg-white/15" />
-            <span className="h-2 w-2 rounded-full bg-accent/70" />
-          </span>
-          <span className="truncate">{title ?? label ?? 'code'}</span>
-        </div>
+      <div className="flex items-center justify-between gap-3 border-b border-white/12 px-4 py-1.5">
+        <span className="min-w-0 truncate font-mono text-xs text-code-muted">{name}</span>
         {button}
       </div>
-      <pre className="max-w-full overflow-x-auto overscroll-x-contain px-4 py-4 font-mono text-[13px] leading-6 text-[#e8eadf]">
-        <code>{trimmed}</code>
-      </pre>
+      <ScrollRegion label={regionLabel ?? `${name} code sample`} className="code-scroll">
+        <pre className="min-w-max px-4 py-4 font-mono text-sm leading-6">
+          <code>{trimmed}</code>
+        </pre>
+      </ScrollRegion>
+      {status}
     </div>
   )
 }

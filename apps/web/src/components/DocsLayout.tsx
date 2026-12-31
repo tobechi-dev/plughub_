@@ -1,11 +1,14 @@
-import { ChevronRight, List } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { cn } from '../lib/cn'
 import { DOC_GROUPS, type DocEntry, docs } from '../lib/docs'
 import type { Heading } from '../lib/markdown'
 import { Link } from '../lib/router'
 
-function DocToc({ headings }: { headings: Heading[] }) {
+const CONTRIBUTING_URL = 'https://github.com/tobechi-dev/plughub_/blob/main/CONTRIBUTING.md'
+const DISCUSSIONS_URL = 'https://github.com/tobechi-dev/plughub_/discussions'
+
+function DocToc({ headings, showLabel = true }: { headings: Heading[]; showLabel?: boolean }) {
   const [activeId, setActiveId] = useState(headings[0]?.id ?? '')
   // Serialize heading IDs so the effect re-runs only when the heading set changes.
   const headingKey = headings.map((heading) => heading.id).join('|')
@@ -32,20 +35,18 @@ function DocToc({ headings }: { headings: Heading[] }) {
   if (headings.length === 0) return null
 
   return (
-    <nav aria-label="On this page" className="text-[12.5px]">
-      <p className="mb-3 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-        <List className="h-3 w-3" /> On this page
-      </p>
-      <ul className="space-y-0.5 border-l border-rule">
+    <nav aria-label="On this page" className="text-sm">
+      {showLabel && <p className="mb-2 font-mono text-xs text-muted">On this page</p>}
+      <ul className="border-l border-rule">
         {headings.map((heading) => (
           <li key={heading.id}>
             <a
               href={`#${heading.id}`}
               className={cn(
-                '-ml-px block border-l py-1 leading-snug transition-colors',
-                heading.level === 2 ? 'pl-3' : 'pl-6 text-[12px]',
+                '-ml-px flex min-h-9 items-center border-l py-1.5 pr-1 leading-snug transition-colors',
+                heading.level === 2 ? 'pl-3' : 'pl-6 text-[13px]',
                 activeId === heading.id
-                  ? 'border-ink font-medium text-ink'
+                  ? 'border-signal font-medium text-ink'
                   : 'border-transparent text-muted hover:border-rule-strong hover:text-ink',
               )}
             >
@@ -60,11 +61,11 @@ function DocToc({ headings }: { headings: Heading[] }) {
 
 function DocSidebar({ activeSlug }: { activeSlug?: string }) {
   return (
-    <nav aria-label="Documentation" className="text-[13.5px]">
+    <nav aria-label="Documentation" className="text-sm">
       <Link
         to="/docs"
         className={cn(
-          'mb-6 inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors',
+          'mb-5 inline-flex min-h-10 items-center font-mono text-xs transition-colors',
           activeSlug ? 'text-muted hover:text-ink' : 'text-ink',
         )}
       >
@@ -72,10 +73,8 @@ function DocSidebar({ activeSlug }: { activeSlug?: string }) {
       </Link>
       {DOC_GROUPS.map((group) => (
         <div key={group} className="mb-6">
-          <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-            {group}
-          </p>
-          <ul className="space-y-0.5">
+          <p className="mb-1 font-mono text-xs text-muted">{group}</p>
+          <ul>
             {docs
               .filter((doc) => doc.group === group)
               .map((doc) => (
@@ -83,9 +82,9 @@ function DocSidebar({ activeSlug }: { activeSlug?: string }) {
                   <Link
                     to={`/docs/${doc.slug}`}
                     className={cn(
-                      '-ml-px block border-l py-1.5 pl-3 transition-colors',
+                      '-ml-px flex min-h-10 items-center border-l py-2 pl-3 transition-colors',
                       activeSlug === doc.slug
-                        ? 'border-ink font-medium text-ink'
+                        ? 'border-signal font-medium text-ink'
                         : 'border-transparent text-muted hover:border-rule-strong hover:text-ink',
                     )}
                   >
@@ -97,22 +96,22 @@ function DocSidebar({ activeSlug }: { activeSlug?: string }) {
         </div>
       ))}
 
-      <div className="mt-8 border-t border-rule pt-4">
+      <div className="mt-8 border-t border-rule pt-2">
         <a
-          href="https://github.com/tobechi-dev/plughub_/blob/main/CONTRIBUTING.md"
+          href={CONTRIBUTING_URL}
           target="_blank"
           rel="noreferrer"
-          className="flex items-center justify-between gap-2 text-[12.5px] text-muted transition-colors hover:text-ink"
+          className="flex min-h-10 items-center justify-between gap-2 text-sm text-muted transition-colors hover:text-ink"
         >
-          Contributing guide <ChevronRight className="h-3.5 w-3.5" />
+          Contributing guide <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </a>
         <a
-          href="https://github.com/tobechi-dev/plughub_/discussions"
+          href={DISCUSSIONS_URL}
           target="_blank"
           rel="noreferrer"
-          className="mt-2 flex items-center justify-between gap-2 text-[12.5px] text-muted transition-colors hover:text-ink"
+          className="flex min-h-10 items-center justify-between gap-2 text-sm text-muted transition-colors hover:text-ink"
         >
-          Ask in Discussions <ChevronRight className="h-3.5 w-3.5" />
+          Ask in Discussions <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </a>
       </div>
     </nav>
@@ -122,17 +121,18 @@ function DocSidebar({ activeSlug }: { activeSlug?: string }) {
 function MobileDocsNav({ activeSlug, doc }: { activeSlug?: string; doc?: DocEntry }) {
   return (
     <div className="mb-8 lg:hidden">
-      <details className="group rounded-lg border border-rule bg-paper-2">
-        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-[13.5px] font-medium">
+      <details className="group sheet rounded-[6px]">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium">
           {doc ? doc.title : 'Browse documentation'}
-          <ChevronRight className="h-4 w-4 text-muted transition-transform group-open:rotate-90" />
+          <ChevronRight
+            className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90"
+            aria-hidden="true"
+          />
         </summary>
         <div className="border-t border-rule px-4 py-3">
           {DOC_GROUPS.map((group) => (
             <div key={group} className="mb-4 last:mb-0">
-              <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-                {group}
-              </p>
+              <p className="mb-1 font-mono text-xs text-muted">{group}</p>
               {docs
                 .filter((entry) => entry.group === group)
                 .map((entry) => (
@@ -140,7 +140,7 @@ function MobileDocsNav({ activeSlug, doc }: { activeSlug?: string; doc?: DocEntr
                     key={entry.slug}
                     to={`/docs/${entry.slug}`}
                     className={cn(
-                      'block py-1.5 text-[13.5px]',
+                      'flex min-h-10 items-center text-sm',
                       activeSlug === entry.slug ? 'font-medium text-ink' : 'text-muted',
                     )}
                   >
@@ -171,11 +171,11 @@ export function DocsLayout({
   return (
     <div
       className={cn(
-        'page-shell grid gap-10 py-10 md:py-14 lg:grid-cols-[210px_minmax(0,1fr)]',
-        hasToc && 'xl:grid-cols-[210px_minmax(0,1fr)_190px]',
+        'page-shell grid gap-10 py-10 md:py-12 lg:grid-cols-[220px_minmax(0,1fr)]',
+        hasToc && 'xl:grid-cols-[220px_minmax(0,1fr)_200px]',
       )}
     >
-      <aside className="hidden lg:block">
+      <aside aria-label="Documentation navigation" className="hidden lg:block">
         <div className="sticky top-24 max-h-[calc(100vh-8rem)] overflow-y-auto pr-2">
           <DocSidebar activeSlug={activeSlug} />
         </div>
@@ -183,14 +183,17 @@ export function DocsLayout({
 
       <div className="min-w-0">
         <MobileDocsNav activeSlug={activeSlug} doc={doc} />
-        {headings.length > 0 && (
-          <details className="mb-8 rounded-lg border border-rule bg-paper-2 xl:hidden">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
+        {hasToc && (
+          <details className="group sheet mb-8 rounded-[6px] xl:hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 py-2.5 text-sm font-medium">
               On this page
-              <ChevronRight className="h-3.5 w-3.5 transition-transform [details[open]_&]:rotate-90" />
+              <ChevronRight
+                className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-90"
+                aria-hidden="true"
+              />
             </summary>
             <div className="border-t border-rule px-4 py-3">
-              <DocToc headings={headings} />
+              <DocToc headings={headings} showLabel={false} />
             </div>
           </details>
         )}
@@ -198,7 +201,7 @@ export function DocsLayout({
       </div>
 
       {hasToc && (
-        <aside className="hidden xl:block">
+        <aside aria-label="On this page" className="hidden xl:block">
           <div className="sticky top-24">
             <DocToc headings={headings} />
           </div>

@@ -1,5 +1,6 @@
-import { ArrowRight, Search } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Search } from 'lucide-react'
 import { CopyCommand } from '../components/CopyCommand'
+import { buttonClass } from '../components/ui/Button'
 import { usePageMeta } from '../lib/meta'
 import { Link } from '../lib/router'
 
@@ -22,67 +23,70 @@ export function NotFound() {
   usePageMeta('Page not found')
 
   return (
-    <div className="page-shell py-16 md:py-24">
-      <p className="eyebrow">
-        <span className="h-1.5 w-1.5 rounded-full bg-ink" aria-hidden="true" /> 404
-      </p>
-      <h1 className="mt-4 max-w-2xl font-display text-5xl font-bold leading-[0.95] tracking-[-0.045em] md:text-7xl">
-        That page is not in the registry.
-      </h1>
-      <p className="mt-5 max-w-xl text-[15.5px] leading-relaxed text-muted">
-        The URL may be old, mistyped, or pointing at documentation that moved. The pages below are
-        all generated from the current repository.
-      </p>
+    <div className="page-shell py-14 md:py-20">
+      <div className="max-w-3xl">
+        <p className="font-mono text-sm text-muted">404</p>
+        <h1 className="display-1 mt-4">That page is not in the registry.</h1>
+        <p className="mt-5 max-w-xl text-base leading-relaxed text-muted">
+          The URL may be old, mistyped, or pointing at documentation that moved. The pages below are
+          all generated from the current repository.
+        </p>
 
-      <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new CustomEvent('plughub:open-palette'))}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-ink px-5 py-3 text-[13.5px] font-semibold text-paper transition-colors hover:bg-ink/85"
-        >
-          <Search className="h-4 w-4" /> Search the site
-          <kbd className="ml-2 rounded border border-white/20 px-1.5 py-0.5 font-mono text-[10px] text-paper/60">
-            ⌘K
-          </kbd>
-        </button>
-        <Link
-          to="/"
-          className="inline-flex items-center justify-center gap-2 rounded-lg border border-rule px-5 py-3 text-[13.5px] font-semibold text-ink transition-colors hover:border-ink"
-        >
-          Back home <ArrowRight className="h-4 w-4" />
-        </Link>
+        <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+          <button
+            type="button"
+            data-palette-trigger
+            onClick={() => window.dispatchEvent(new CustomEvent('plughub:open-palette'))}
+            className={buttonClass({ variant: 'primary' })}
+          >
+            <Search className="h-4 w-4" aria-hidden="true" /> Search the site
+            <kbd className="ml-1 rounded-[3px] border border-white/25 px-1.5 py-0.5 font-mono text-xs text-code-muted">
+              ⌘K
+            </kbd>
+          </button>
+          <Link to="/" className={buttonClass({ variant: 'secondary' })}>
+            Back home <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
       </div>
 
-      <div className="mt-10 grid gap-px overflow-hidden rounded-xl border border-rule bg-rule sm:grid-cols-2 lg:grid-cols-4">
+      <nav aria-label="Suggested pages" className="mt-12 max-w-3xl border-t border-rule">
         {LINKS.map((link) => (
           <Link
             key={link.to}
             to={link.to}
-            className="group bg-paper px-5 py-5 transition-colors hover:bg-paper-2"
+            className="group flex items-center justify-between gap-4 border-b border-rule py-4"
           >
-            <span className="font-display text-lg font-semibold">{link.label}</span>
-            <span className="mt-1 block text-[12.5px] text-muted">{link.description}</span>
+            <span className="min-w-0">
+              <span className="block font-medium text-ink transition-colors group-hover:text-signal-deep">
+                {link.label}
+              </span>
+              <span className="mt-0.5 block text-sm text-muted">{link.description}</span>
+            </span>
+            <ArrowUpRight
+              className="h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-ink"
+              aria-hidden="true"
+            />
           </Link>
         ))}
-      </div>
+      </nav>
 
-      <div className="mt-12 max-w-md space-y-4">
-        <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-          Or start from either delivery mode
-        </p>
-        <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-            Scaffold · code generation
-          </p>
-          <CopyCommand command="npx @plughub_/backkit init" className="mt-1.5" />
+      <div className="sheet mt-10 grid max-w-3xl overflow-hidden rounded-[6px] sm:grid-cols-2">
+        <div className="min-w-0 p-5">
+          <p className="font-mono text-xs text-muted">Scaffold · code generation</p>
+          <CopyCommand
+            command="npx @plughub_/backkit init"
+            tone="light"
+            size="sm"
+            className="mt-1.5"
+          />
         </div>
-        <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-            Library · npm package
-          </p>
+        <div className="min-w-0 border-t border-rule p-5 sm:border-l sm:border-t-0">
+          <p className="font-mono text-xs text-muted">Library · npm package</p>
           <CopyCommand
             command="npm install @plughub_/provider-email-resend"
             tone="light"
+            size="sm"
             className="mt-1.5"
           />
         </div>

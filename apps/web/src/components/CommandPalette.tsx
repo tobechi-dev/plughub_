@@ -1,5 +1,12 @@
-import { Check, Search, Terminal } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Search, Terminal, X } from 'lucide-react'
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { cn } from '../lib/cn'
 import { docs } from '../lib/docs'
 import { extractHeadings } from '../lib/markdown'
@@ -131,49 +138,77 @@ export function CommandPalette() {
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
   const { navigate } = useRouter()
-  const { copied, copy } = useCopy()
+  const { copied, failed, copy } = useCopy()
+
+  const restoreFocus = useCallback(() => {
+    const target = returnFocusRef.current
+    if (
+      target &&
+      target !== document.body &&
+      target !== document.documentElement &&
+      target.isConnected &&
+      target.getClientRects().length > 0
+    ) {
+      target.focus()
+      return
+    }
+    const triggers = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-palette-trigger], [data-mobile-menu-trigger]'),
+    )
+    triggers.find((element) => element.getClientRects().length > 0)?.focus()
+  }, [])
+
+  const openPalette = useCallback(() => {
+    const active = document.activeElement
+    returnFocusRef.current = active instanceof HTMLElement ? active : null
+    setQuery('')
+    setActiveIndex(0)
+    setOpen(true)
+  }, [])
 
   const close = useCallback(() => {
     setOpen(false)
     setQuery('')
     setActiveIndex(0)
-  }, [])
+    window.requestAnimationFrame(restoreFocus)
+  }, [restoreFocus])
 
   useEffect(() => {
-    const openPalette = () => {
-      setOpen(true)
-      setQuery('')
-      setActiveIndex(0)
+    const onOpenEvent = () => {
+      if (!open) openPalette()
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        setOpen((current) => {
-          if (current) {
-            setQuery('')
-            setActiveIndex(0)
-          }
-          return !current
-        })
+        if (open) close()
+        else openPalette()
       }
     }
 
-    window.addEventListener('plughub:open-palette', openPalette)
+    window.addEventListener('plughub:open-palette', onOpenEvent)
     window.addEventListener('keydown', onKeyDown)
     return () => {
-      window.removeEventListener('plughub:open-palette', openPalette)
+      window.removeEventListener('plughub:open-palette', onOpenEvent)
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [])
+  }, [close, open, openPalette])
 
   useEffect(() => {
     if (!open) return
+    const dialog = dialogRef.current
+    if (!dialog) return
+
+    if (!dialog.open) dialog.showModal()
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus())
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+
     return () => {
       window.cancelAnimationFrame(frame)
+      if (dialog.open) dialog.close()
       document.body.style.overflow = previousOverflow
     }
   }, [open])
@@ -216,7 +251,34 @@ export function CommandPalette() {
     [close, copy, navigate],
   )
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLDialogElement>) => {
+    if (event.key !== 'Tab') return
+    const dialog = dialogRef.current
+    if (!dialog) return
+    const focusables = Array.from(
+      dialog.querySelectorAll<HTMLElement>('a[href], button, input, [tabindex]'),
+    ).filter(
+      (element) =>
+        element.tabIndex >= 0 &&
+        !element.hasAttribute('disabled') &&
+        element.getClientRects().length > 0,
+    )
+    if (focusables.length === 0) return
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    const active = document.activeElement
+    if (event.shiftKey) {
+      if (active === first || !dialog.contains(active)) {
+        event.preventDefault()
+        last.focus()
+      }
+    } else if (active === last || !dialog.contains(active)) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       setActiveIndex((index) => (results.length === 0 ? 0 : (index + 1) % results.length))
@@ -244,25 +306,31 @@ export function CommandPalette() {
     return groups
   }, {})
 
+  const statusText = copied
+    ? 'Copied to clipboard'
+    : failed
+      ? 'Copy failed. Select the command and copy it manually.'
+      : `${results.length} ${results.length === 1 ? 'result' : 'results'}`
+
   let runningIndex = -1
 
   return (
-    <div className="fixed inset-0 z-[80]">
-      <button
-        type="button"
-        className="absolute inset-0 h-full w-full cursor-default bg-ink/45 backdrop-blur-[3px]"
-        onClick={close}
-        aria-label="Close search"
-        tabIndex={-1}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Search Plughub"
-        className="absolute left-1/2 top-[10vh] w-[min(92vw,44rem)] -translate-x-1/2 overflow-hidden rounded-xl border border-rule-strong bg-paper shadow-[0_24px_80px_-20px_rgba(16,19,15,0.45)]"
-      >
+    <dialog
+      ref={dialogRef}
+      aria-label="Search Plughub"
+      onKeyDown={handleDialogKeyDown}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) close()
+      }}
+      className="m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto overscroll-contain border-0 bg-transparent p-0 backdrop:bg-ink/60 backdrop:backdrop-blur-[2px]"
+    >
+      <div className="mx-auto mb-8 mt-[8vh] flex max-h-[84dvh] w-[min(92vw,44rem)] flex-col overflow-hidden rounded-[8px] border border-rule-strong bg-paper-2 text-ink">
         <div className="flex items-center gap-3 border-b border-rule px-4">
-          <Search className="h-4 w-4 shrink-0 text-muted" />
+          <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
           <input
             ref={inputRef}
             value={query}
@@ -271,9 +339,12 @@ export function CommandPalette() {
               setActiveIndex(0)
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Search docs, registry, commands…"
-            className="h-14 w-full border-0 bg-transparent font-sans text-[15px] text-ink outline-none placeholder:text-muted/70"
-            aria-label="Search"
+            placeholder="Search docs, registry, commands"
+            className="h-14 w-full border-0 bg-transparent font-sans text-base text-ink placeholder:text-muted"
+            role="combobox"
+            aria-label="Search docs, registry, and commands"
+            aria-expanded="true"
+            aria-autocomplete="list"
             aria-controls="palette-results"
             aria-activedescendant={
               results[activeIndex] ? `palette-item-${results[activeIndex].id}` : undefined
@@ -284,9 +355,10 @@ export function CommandPalette() {
           <button
             type="button"
             onClick={close}
-            className="rounded border border-rule px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] text-muted hover:border-ink hover:text-ink"
+            aria-label="Close search"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[4px] border border-rule text-muted transition-colors hover:border-ink hover:text-ink"
           >
-            esc
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -294,85 +366,97 @@ export function CommandPalette() {
           id="palette-results"
           role="listbox"
           aria-label="Search results"
-          className="max-h-[60vh] overflow-y-auto overscroll-contain p-2"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2"
         >
           {results.length === 0 ? (
             <div className="px-4 py-10 text-center">
-              <p className="font-display text-lg font-semibold">No matches</p>
-              <p className="mt-1 text-[13px] text-muted">
+              <p className="display-3">No matches</p>
+              <p className="mt-1 text-sm text-muted">
                 Try “email”, “troubleshooting”, or “provider”.
               </p>
             </div>
           ) : (
-            Object.entries(grouped).map(([group, items]) => (
-              <div key={group} role="presentation" className="mb-1">
-                <p className="px-3 pb-1 pt-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-                  {group}
-                </p>
-                {items.map((item) => {
-                  runningIndex += 1
-                  const index = runningIndex
-                  const active = index === activeIndex
-                  return (
-                    <button
-                      key={item.id}
-                      id={`palette-item-${item.id}`}
-                      type="button"
-                      role="option"
-                      aria-selected={active}
-                      onMouseEnter={() => setActiveIndex(index)}
-                      onClick={() => run(item)}
-                      className={cn(
-                        'flex w-full items-center justify-between gap-4 rounded-md px-3 py-2 text-left transition-colors',
-                        active ? 'bg-ink text-paper' : 'text-ink hover:bg-ink/[0.05]',
-                      )}
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        {item.command && (
-                          <Terminal
-                            className={cn(
-                              'h-3.5 w-3.5 shrink-0',
-                              active ? 'text-accent' : 'text-muted',
-                            )}
-                          />
+            Object.entries(grouped).map(([group, items]) => {
+              const groupId = `palette-group-${group.toLowerCase().replace(/\s+/g, '-')}`
+              return (
+                <fieldset
+                  key={group}
+                  aria-labelledby={groupId}
+                  className="m-0 mb-1 min-w-0 border-0 p-0"
+                >
+                  <p id={groupId} className="px-3 pb-1 pt-2 font-mono text-xs text-muted">
+                    {group}
+                  </p>
+                  {items.map((item) => {
+                    runningIndex += 1
+                    const index = runningIndex
+                    const active = index === activeIndex
+                    return (
+                      <button
+                        key={item.id}
+                        id={`palette-item-${item.id}`}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        tabIndex={-1}
+                        onMouseEnter={() => setActiveIndex(index)}
+                        onClick={() => run(item)}
+                        className={cn(
+                          'flex w-full items-center justify-between gap-4 rounded-[4px] px-3 py-2.5 text-left transition-colors',
+                          active ? 'bg-ink text-paper' : 'text-ink hover:bg-ink/5',
                         )}
-                        <span
-                          className={cn(
-                            'truncate',
-                            item.command ? 'font-mono text-[12px]' : 'text-[13.5px]',
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          {item.command && (
+                            <Terminal
+                              className={cn(
+                                'h-4 w-4 shrink-0',
+                                active ? 'text-signal-bright' : 'text-muted',
+                              )}
+                              aria-hidden="true"
+                            />
                           )}
-                        >
-                          {item.label}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        {item.hint && (
                           <span
                             className={cn(
-                              'hidden font-mono text-[10px] uppercase tracking-[0.1em] sm:inline',
-                              active ? 'text-paper/50' : 'text-muted',
+                              'truncate text-sm',
+                              item.command ? 'font-mono text-[13px]' : 'font-sans',
                             )}
                           >
-                            {item.hint}
+                            {item.label}
                           </span>
-                        )}
-                        {item.command && copied && active && (
-                          <Check className="h-3.5 w-3.5 text-accent" />
-                        )}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            ))
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          {item.hint && (
+                            <span
+                              className={cn(
+                                'hidden font-mono text-xs sm:inline',
+                                active ? 'text-paper/75' : 'text-muted',
+                              )}
+                            >
+                              {item.hint}
+                            </span>
+                          )}
+                          {item.command && copied && active && (
+                            <Check className="h-4 w-4 text-signal-bright" aria-hidden="true" />
+                          )}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </fieldset>
+              )
+            })
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-rule bg-paper-2 px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
-          <span>↑↓ to navigate · ↵ to open</span>
-          <span>{results.length} results</span>
+        <div className="flex items-center justify-between gap-3 border-t border-rule bg-paper px-4 py-2.5 font-mono text-xs text-muted">
+          <span className="hidden sm:inline">↑↓ navigate · ↵ open · esc close</span>
+          <span className="sm:hidden">↑↓ then enter</span>
+          <span role="status" aria-live="polite" className={cn(failed && 'text-signal-deep')}>
+            {statusText}
+          </span>
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
