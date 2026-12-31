@@ -1,9 +1,10 @@
+import { EmailError } from '@plughub_/email'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { EmailError } from '../src/errors.js'
 import { createNodemailerTransport } from '../src/transports/nodemailer.js'
 
 const state = vi.hoisted(() => ({
   createOptions: [] as Array<Record<string, unknown>>,
+  createError: null as unknown,
   sendMailCalls: [] as Array<Record<string, unknown>>,
   sendImpl: null as null | ((message: Record<string, unknown>) => Promise<unknown>),
   closeCount: 0,
@@ -13,6 +14,7 @@ vi.mock('nodemailer', () => ({
   default: {
     createTransport(options: Record<string, unknown>) {
       state.createOptions.push(options)
+      if (state.createError) throw state.createError
       return {
         sendMail(message: Record<string, unknown>) {
           state.sendMailCalls.push(message)
@@ -62,6 +64,7 @@ const mail = {
 describe('createNodemailerTransport', () => {
   beforeEach(() => {
     state.createOptions.length = 0
+    state.createError = null
     state.sendMailCalls.length = 0
     state.sendImpl = null
     state.closeCount = 0
@@ -292,5 +295,31 @@ describe('createNodemailerTransport', () => {
     expect((error as EmailError).code).toBe('aborted')
     expect(Date.now() - started).toBeLessThan(1000)
     expect(state.closeCount).toBeGreaterThanOrEqual(1)
+  })
+
+  it('cleans up the request signal and classifies synchronous transporter construction failures', async () => {
+    const abortListeners = new Set<EventListenerOrEventListenerObject>()
+    const fakeSignal = {
+      aborted: false,
+      reason: undefined,
+      addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+        if (type === 'abort') abortListeners.add(listener)
+      },
+      removeEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+        if (type === 'abort') abortListeners.delete(listener)
+      },
+    } as unknown as AbortSignal
+    state.createError = Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+    })
+    const transport = createNodemailerTransport(validConfig)
+
+    const error = await transport.send(mail, { signal: fakeSignal }).catch((e: unknown) => e)
+
+    expect(state.createOptions).toHaveLength(1)
+    expect(state.closeCount).toBe(0)
+    expect(abortListeners.size).toBe(0)
+    expect(error).toBeInstanceOf(EmailError)
+    expect((error as EmailError).code).toBe('provider_unavailable')
   })
 })

@@ -29,8 +29,8 @@ jobs:
       - name: Lint
         run: pnpm lint
 
-      - name: Check shared email runtime
-        run: pnpm check:email-runtime
+      - name: Check canonical Email boundaries
+        run: pnpm check:canonical-email-boundaries
 
       - name: Check release metadata
         run: pnpm check:release-metadata

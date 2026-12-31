@@ -4,13 +4,17 @@ import { usePageMeta } from '../lib/meta'
 import { Link } from '../lib/router'
 
 const LINKS = [
-  { label: 'Documentation', to: '/docs', description: 'Guides for scaffold and library modes' },
+  {
+    label: 'Documentation',
+    to: '/docs',
+    description: 'Package-first guides, optional Backkit glue, and migration',
+  },
   {
     label: 'Quickstart',
     to: '/docs/quickstart',
-    description: 'Scaffold source or install a provider package',
+    description: 'Install the email packages or opt into optional HTTP',
   },
-  { label: 'Registry', to: '/registry', description: 'Capabilities, providers, and npm packages' },
+  { label: 'Registry', to: '/registry', description: 'Capabilities, providers, and packages' },
   {
     label: 'Troubleshooting',
     to: '/docs/troubleshooting',
@@ -68,21 +72,23 @@ export function NotFound() {
 
       <div className="mt-12 max-w-md space-y-4">
         <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-          Or start from either delivery mode
+          Or start with packages
         </p>
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-            Scaffold · code generation
+            Packages · primary
           </p>
-          <CopyCommand command="npx @plughub_/backkit init" className="mt-1.5" />
+          <CopyCommand
+            command="npm install @plughub_/email @plughub_/provider-email-resend"
+            className="mt-1.5"
+          />
         </div>
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-            Library · npm package
+            Optional Backkit glue
           </p>
           <CopyCommand
-            command="npm install @plughub_/provider-email-resend"
-            tone="light"
+            command="npx @plughub_/backkit add email --provider resend"
             className="mt-1.5"
           />
         </div>

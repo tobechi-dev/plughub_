@@ -9,6 +9,13 @@ status: experimental
 selfHosted: true
 managed: false
 language: typescript
+packages:
+  provider:
+    name: "@plughub_/provider-email-smtp"
+    range: "^0.3.0"
+  canonical:
+    name: "@plughub_/email"
+    range: "^0.1.0"
 config:
   SMTP_HOST:
     type: string
@@ -54,9 +61,13 @@ config:
     description: Base retry backoff in milliseconds (0-60000).
     default: 200
 deploy:
-  type: process
+  type: none
   notes: |
-    Runs as a Node process. The scaffolded provider includes a compose file
-    that starts a local Mailpit instance for development only; the npm package
-    does not include that file. Production SMTP servers are external.
-contractTest: ./tests/contract.test.ts
+    Library-first provider package. Import createEmailService() in-process, or wire
+    it into an app-owned HTTP server with the optional @plughub_/email-hono adapter.
+    No HTTP server starts by default; the package does not include an HTTP bootstrap,
+    createServer helper, or docker-compose.yml. The removed legacy source-copy scaffold
+    included a compose file that started a local Mailpit instance for development only;
+    the npm package does not include that file. An optional HTTP scaffold requires
+    explicit opt-in and is not production-hardened (SEC-02 remains open: no
+    authentication, authorization, rate limiting, or TLS; loopback default only).

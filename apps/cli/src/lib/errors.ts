@@ -10,6 +10,8 @@ export type CliErrorCode =
   | 'NON_INTERACTIVE'
   | 'INVALID_ARGUMENT'
   | 'INVALID_PROJECT_METADATA'
+  | 'INVALID_REGISTRY_METADATA'
+  | 'BACKUP_FAILED'
   | 'INTERNAL_ERROR'
 
 export interface CliErrorOptions {

@@ -5,6 +5,22 @@ version: 0.1.0
 name: Email
 description: Send transactional emails from your application.
 status: experimental
+packages:
+  canonical:
+    name: "@plughub_/email"
+    range: "^0.1.0"
+  integrations:
+    - id: hono
+      mode: http
+      package:
+        name: "@plughub_/email-hono"
+        range: "^0.1.0"
+      optional: true
+      hostDependencies:
+        - name: hono
+          range: "^5.0.3"
+        - name: "@hono/node-server"
+          range: "^2.1.12"
 contracts:
   - type: openapi
     path: ./openapi.yaml

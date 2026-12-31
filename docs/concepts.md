@@ -1,95 +1,104 @@
 # Core concepts
 
-Plughub has four nouns and two delivery modes. Learn them once and the rest of the documentation reads quickly.
+Plughub is package-first with an optional glue generator. Learn the nouns once and the rest of the documentation reads quickly.
 
 ## Capability
 
 A capability is a backend job, named by what it does rather than by the vendor that performs it. `email` sends transactional email. `storage` stores and retrieves files.
 
-Each capability lives in `registry/<id>/` with a `capability.yaml` manifest, one or more contract documents, and a `providers/` directory. The manifest records the capability's version, status, exports, and tags.
+Each capability lives in `registry/<id>/` with a `capability.yaml` manifest, one or more contract documents, and a `providers/` directory. The manifest records the capability's version, status, exports, tags, and optional package metadata. For email, that metadata names the canonical runtime package and optional integrations such as the Hono HTTP adapter.
 
 ## Contract
 
-A contract is the interface your application codes against. Email ships an OpenAPI document for its scaffolded HTTP surface (`POST /emails`, `GET /emails/{id}`, and `GET /health`) and an AsyncAPI document describing intended, not-yet-implemented delivery events. Current email providers implement send-only status tracking: after the provider accepts a message they record it with status `sent` in a process-local status store, and they do not emit lifecycle events or transition records to other statuses. Treat the AsyncAPI document as future work. Storage ships an OpenAPI document that is a future, non-normative proposal for a possible HTTP surface; no storage HTTP server exists, and the implemented API is in-process.
+A contract is the interface your application codes against. Email ships an OpenAPI document for its HTTP surface (`POST /emails`, `GET /emails/{id}`, and `GET /health`) and an AsyncAPI document describing intended, not-yet-implemented delivery events. Current email providers implement send-only status tracking: after the provider accepts a message they record it with status `sent` in a bounded process-local status store, and they do not emit lifecycle events or transition records to other statuses. Treat the AsyncAPI document as future work. Storage ships an OpenAPI document that is a future, non-normative proposal for a possible HTTP surface; no storage HTTP server exists, and the implemented API is in-process.
 
-The contract is the seam. It describes request and response shapes, status codes, and error cases without naming a vendor. When a provider implements the contract, it can be replaced by another provider that implements the same contract. Storage's generated TypeScript types and npm package type declarations are the interface for its implemented in-process API.
+The contract is the seam. It describes request and response shapes, status codes, and error cases without naming a vendor. Storage's generated TypeScript types and npm package type declarations are the interface for its implemented in-process API.
 
-Email's two providers ship identical contract test suites that run against the HTTP surface. Storage's provider currently ships adapter-level tests for the S3 client. A new provider becomes trustworthy when the same contract suite runs against it.
+Email's canonical package ships the shared Zod schemas, types, error class, and store; provider packages run the same shared provider tests for configuration, transport behavior, error mapping, and compatibility. A new provider becomes trustworthy when these shared contracts and tests apply to it.
 
-## Provider
+## Provider and canonical runtime
 
 A provider is one implementation of a capability. The registry currently includes:
 
-| Capability | Provider | npm package                       | Runs where                                      |
-| ---------- | -------- | --------------------------------- | ----------------------------------------------- |
-| Email      | `resend` | `@plughub_/provider-email-resend` | Node process, calls Resend's HTTP API           |
-| Email      | `smtp`   | `@plughub_/provider-email-smtp`   | Node process, talks to any SMTP server          |
-| Storage    | `s3`     | `@plughub_/provider-storage-s3`   | In-process, talks to any S3-compatible endpoint |
+| Capability | Provider | Package                           | Runs where                                                                                |
+| ---------- | -------- | --------------------------------- | ----------------------------------------------------------------------------------------- |
+| Email      | `resend` | `@plughub_/provider-email-resend` | Node process, calls Resend's HTTP API through `@plughub_/email`                           |
+| Email      | `smtp`   | `@plughub_/provider-email-smtp`   | Node process, talks to an SMTP server through `@plughub_/email`                           |
+| Storage    | `s3`     | `@plughub_/provider-storage-s3`   | In-process, talks to an S3-compatible endpoint (legacy source-copy scaffold still exists) |
 
-A provider declares its configuration in `provider.yaml`, including which values are required and which are secrets. The CLI uses that manifest to print setup instructions after scaffolding, and each npm package validates the same fields through `loadConfig()`. Runtime-only settings for optional entry points, such as `PORT` for the scaffolded email HTTP server, are read directly by that entry point and are not provider manifest fields.
+Email providers are library-first packages that depend on the canonical `@plughub_/email` runtime:
 
-The email scaffold ships a ready-to-run HTTP server as well as the in-process service. Storage does not ship an HTTP server. Library packages expose library APIs as their public entry points, and importing the email npm packages never starts an HTTP server; their barrel also exports a `createServer(adapter)` Hono app factory if your app wants to mount the routes itself.
+- **`@plughub_/email` root export:** application API (`EmailService`, `createEmailServiceFromTransport`, `EmailStore`, bounded in-memory store helpers, schemas, types, `EmailError`, `isEmailError`). Runtime dependency: `zod` only.
+- **`@plughub_/email/provider` export:** provider-authoring API (`createAdapter`, transport contracts, config helpers, neutral reliability helpers including request signals and retries). Same package and version as the root export.
+- **Provider packages:** own their configuration schema, `loadConfig`, transport, timeout/retry specifics, and `createEmailService(config, options)`. They keep compatibility re-exports from the canonical package (schemas, errors, store/transport helpers) so existing imports keep working, except for the removed `createServer`. Resend owns private HTTP retry helpers; SMTP defaults to zero retries. Neither provider installs Hono or `@hono/node-server` or starts a server.
+
+A provider declares its configuration in `provider.yaml`, including which values are required and which are secrets. The CLI uses that manifest to generate configuration templates and setup instructions, and each provider package validates the same fields through `loadConfig()` and direct config objects. Provider manifests also carry optional package metadata (`packages.provider` and `packages.canonical`) aligned with the capability manifest.
+
+Capability versions and package versions track independently. The `email` capability manifest stays at `0.1.0` while its contract is unchanged; provider packages carry their own versions and depend on explicit compatible canonical ranges. Check npm and the package changelogs for published versions.
+
+## Optional Hono HTTP adapter
+
+The provider packages never ship an HTTP bootstrap. When your app needs HTTP routes, install the optional `@plughub_/email-hono` package:
+
+```ts
+import { createEmailApp } from '@plughub_/email-hono'
+
+const app = createEmailApp(service)
+```
+
+`createEmailApp(service)` is service-only: it accepts a canonical `EmailService`, returns a Hono app with `POST /emails`, `GET /emails/:id`, and `GET /health`, and does not accept an adapter union, expose `createServer`, start a listener, read `PORT`, or manage process shutdown. Your app owns `serve()`/`listen()`, host binding, lifecycle, and shutdown.
+
+> **SEC-02 remains open.** The Hono adapter adds **no authentication, authorization, sender/tenant policy, rate limiting, body-size limit, loopback default, or TLS**. It maps errors to `400` (invalid JSON/input), `408` (aborted), `502` (provider rejected/unavailable), `504` (timeout), and `500` (other), and logs sanitized error fields. Do not expose it publicly without your own application or reverse-proxy controls.
 
 ## Adapter
 
-Inside a provider, the adapter is the code that translates the contract into the vendor's API. The email providers split this into an adapter, a transport, and a store. The adapter handles contract shapes. The transport talks to Resend or to an SMTP server. The store keeps `EmailRecord` status entries: email adapters record only `sent` after provider acceptance, never update records, and never emit events. The default in-memory store is bounded to 1000 records with a 24-hour TTL, evicts the oldest record first, and is process-local — another service instance or process cannot see its records unless you pass the same store to `createEmailService`, and the scaffolded HTTP server uses its own in-memory store. `createEmailService(config, { store, now })` accepts a custom `EmailStore` implementation and clock.
+Inside a provider, the adapter translates contract shapes into the vendor transport. The canonical runtime owns the adapter orchestration, validation, error creation, retry loop, and status store contract. The store keeps `EmailRecord` status entries: email providers record only `sent` after provider acceptance, never update records, and never emit events. The default in-memory store is bounded to 1000 records with a 24-hour TTL, evicts the oldest record first, and is process-local — another service instance or process cannot see its records unless you pass the same store to `createEmailService`, and an app-owned HTTP server uses its service's store. `createEmailService(config, { store, now })` accepts a custom `EmailStore` implementation and clock.
 
-Adapters are mostly an implementation detail of a provider, though the email packages export `createAdapter`, `createServer`, and the transports for custom wiring. They explain the promise: two providers can look completely different underneath while exposing the same contract to your app.
+`EmailError` and `isEmailError` keep `instanceof` semantics. Apps, providers, and `@plughub_/email-hono` share identity when your package manager resolves one compatible `@plughub_/email` copy. Duplicate incompatible copies are a dependency resolution problem: dedupe them or align ranges. Deep imports such as `@plughub_/email/dist/...` are not exported.
 
-## Two delivery modes
+## Backkit is optional
 
-Every provider is available two ways. Both use the same provider implementation and the same contract.
+Backkit (`@plughub_/backkit`) is an installer and glue generator. It is optional: package installs are the primary way to consume capabilities, and importing packages creates no `backend/` directory.
 
-|               | Scaffold (code generation)                                                                                                                       | Library (npm package)                                                                     |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| Get it        | `npx @plughub_/backkit add <capability> --provider <provider>`                                                                                   | `npm install @plughub_/provider-<capability>-<provider>`                                  |
-| Result        | Editable TypeScript source, `package.json`, configuration files, and `backkit.json` in `./backend/<capability>/`                                 | An npm dependency in `node_modules`; no generated directory                               |
-| Configuration | `.env` in the generated directory, copied from `.env.example` (email and S3 ship one)                                                            | `loadConfig()` reads `process.env`; load `.env` with your runtime or pass a config object |
-| Updates       | Snapshot; `add --force` deletes and regenerates (preserving `.env` for the same provider, backing it up on switch), or remove and scaffold again | Package manager updates through `package.json` and your lockfile                          |
+For email, `backkit add email` reads validated package metadata from the registry and generates thin project-owned glue:
 
-`loadConfig()` reads `process.env` and validates the provider's variables. It does not load a `.env` file automatically. In library mode, run with an env loader (for example `node --env-file=.env app.js`) or pass a config object to the service factory. In scaffold mode, the CLI copies `.env.example` to `.env` when the provider ships one, and the generated email provider `dev` and `start` scripts load it; run them with the package manager detected by the CLI. `dev` runs the TypeScript source through `tsx`, while `start` runs the compiled `dist/main.js`, so build first before using `start`. The same `loadConfig()` caveat applies if you import the generated source from your own process.
+- **Default (`in-process`):** `backend/email/` gets `package.json` declaring `@plughub_/email` and the selected provider package with explicit compatible ranges, `src/email.ts` (thin glue around package exports), `tsconfig.json`, `README.md`, `tests/smoke.test.ts`, `.env.example`, `.env` (mode `0600`), and `backkit.json`. It has no HTTP server, Hono dependency, `createServer`, `dev`/`start` scripts, or copied runtime source.
+- **Explicit `--http` opt-in:** adds `src/app.ts` and `src/main.ts` plus `@plughub_/email-hono`, `hono`, and `@hono/node-server` dependencies and HTTP scripts. The bootstrap defaults to loopback `127.0.0.1:8787`, enforces a configurable body cap (default 1 MiB, `413`), request timeout (default 30s, `504`), bounded concurrency (default 10, `503`), and bounded graceful shutdown (default 10s). CLI output, README, `.env.example`, and startup logs explicitly warn that it has no authentication, authorization, sender/tenant policy, rate limiting, or TLS; a non-loopback `HOST` override prints a prominent warning. Baseline guardrails are not full SEC-02 hardening.
+
+`backkit.json` records the generator version, capability and provider versions, package names/ranges, integration mode, generated/owned file list, and timestamp. If package metadata is missing or invalid, generation fails clearly instead of copying source as a fallback. `--force` backs up the existing target to a sibling timestamped backup directory before changing files, preserving user files; `.env` is preserved for the same provider or backed up to `.env.bak` (mode `0600`) on provider switch. Backkit-generated email files are project-owned glue; updates follow package versions in `package.json`, not a copy of the runtime.
+
+**Storage exception:** Storage S3 keeps the legacy source-copy Backkit scaffold (`backend/storage` contains copied provider source, is in-process only, and has no `dev`/`start` scripts) while also offering `@plughub_/provider-storage-s3`. Migrating Storage is a separate follow-up.
 
 ## What "swap" means
 
-The contract shapes stay the same. What changes depends on how you consume the provider.
+The contract shapes stay the same. What changes depends on how you consume the capability.
 
-### Scaffold, HTTP service
+### Packages in-process
 
-Run the scaffolded `backend/email` as a process. Your app calls `POST /emails`, reads `GET /emails/:id`, and can call `GET /health` for readiness. The request and response shapes come from the contract. The npm email packages do not start a server or serve these HTTP routes on import; their barrel exports `createServer(adapter)` if you want to mount them yourself.
+Install a provider package and call its `createEmailService` or `createStorageService`. Swap email providers by changing the package specifier, updating environment variables/config, and resolving one compatible `@plughub_/email`. Service method shapes stay the same (`sendEmail`, `getEmailStatus`; storage's upload/download/delete/cleanup). The provider configuration type remains part of the dependency. For custom transports, implement the `Transport`/`OutgoingMail` contract and use `createEmailServiceFromTransport` from `@plughub_/email`.
 
-Swapping providers means regenerating the directory with `add --force` (which removes stale provider files and saves the old `.env` to `.env.bak`) or removing it and scaffolding the other provider, then setting the new environment variables and restarting. The calling code does not change. Status records live in the HTTP service's own process-local in-memory store, so they are lost on restart or when you swap providers. Storage has no HTTP server, so this option is email-only.
+### App-owned HTTP
 
-### In-process service
+When another process or language needs to call email over HTTP, mount `createEmailApp(service)` in an app that owns the listener. Callers use `POST /emails`, `GET /emails/:id`, and `GET /health`; their code does not change when you swap providers. The service, Hono adapter, listener, host binding, shutdown, authentication, rate limits, and TLS remain app-owned responsibilities. Status records stay in the service's store and are lost on restart or provider swap unless you share an `EmailStore`. Storage has no HTTP server in either form.
 
-Import `createEmailService` or `createStorageService` and call it directly in your app. This avoids running a second process.
+### Backkit-generated glue
 
-You can import from a compiled scaffold (`./backend/email/dist/index.js` or `./backend/storage/dist/index.js` after running the scaffold's build script) or from an npm package (`@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`, or `@plughub_/provider-storage-s3`). Generated source is TypeScript with NodeNext-style `.js` import specifiers; build it to `dist/`, or use a TypeScript runner/build setup that resolves those specifiers to `src/*.ts`. Both forms export the same service factories and `loadConfig`.
-
-- **Scaffold mode:** regenerate `backend/email` with `add --force` for the other provider (or remove the directory and scaffold again), then update the config values. The import path stays `./backend/email/dist/index.js`; rebuild after regenerating.
-- **Library mode:** install the other provider package, change the import specifier, and update the environment variables or config object. Your lockfile records the package change.
-
-The service methods stay the same: `sendEmail` and `getEmailStatus` for email, and `uploadFile`, `getDownloadUrl`, `deleteFile`, and cleanup (`close`/`destroy`/`dispose`) for storage. `uploadFile` returns bucket, key, content type, and `etag`/`versionId` when S3 provides them; `getDownloadUrl` accepts per-call expiry options. The provider configuration shape changes: Resend takes `{ apiKey }`, SMTP takes `{ host, port, user, password, secure? }`, and S3 takes `{ endpoint, accessKeyId, secretAccessKey, region?, presignExpiresInSeconds? }`. For email, `getEmailStatus` reads from the provider's store, which is a process-local in-memory store by default; pass a shared `store` option to `createEmailService` if multiple instances or processes need the same status records, or supply your own store implementation for persistence.
-
-Pick the HTTP service when you want the contract to be the only runtime dependency and another process is acceptable. Pick the in-process service, scaffolded or from npm, when you want everything in one Node process.
+Regenerating with `--force` backs up the old directory, updates package dependencies and generated glue for the other provider, and preserves or backs up `.env` as described above. Generated glue imports public package APIs, so the contract shapes stay the same and the provider configuration shape changes. There is no runtime source copy to merge.
 
 ## What you own
 
-In scaffold mode, the code in `backend/<capability>/` belongs to your project. There is no hosted runtime service in your request path and no required Plughub package to keep installed. You can read every file, change it, commit it, and deploy it with the rest of your app. The generated `package.json` is a private local package (`private: true`, name `plughub-backend-<capability>-<provider>`, version matching the provider manifest), not a publishable npm package; its scripts build, typecheck, test, and (for email) run the service.
+With packages, your lockfile and `package.json` own versions and updates. You can read the implementation in `node_modules` or this repository; keep custom logic in your own module around the package APIs. Package versions are independent, so upgrade providers and canonical runtime within their compatible ranges and read changelogs.
 
-Each generated directory includes a `backkit.json` record with the capability, provider, versions, and install time. `init` also writes a project-level `backkit.json` that lists everything it installed; later `add` calls update its `installed` map for the capability while preserving the rest of the file.
+With Backkit-generated glue, the generated `backend/email/` files belong to your project; `backkit.json` records what was generated and its package ranges. There is no upgrade command for the glue: update package versions in `package.json`, or regenerate with `--force` (which backs up first) and review the diff. `loadConfig()` still does not auto-load `.env`; generated HTTP scripts pass `--env-file=.env`, while in-process code must load environment variables through your runtime or pass a config object.
 
-There is no upgrade command for scaffolds yet. Updating means passing `--force` to regenerate the directory (or removing it and scaffolding the new version), then reviewing the diff. `--force` preserves `.env` for the same provider and backs it up to `.env.bak` when switching providers; other local edits are discarded. Keep your edits in a separate module if you expect to update often.
-
-In library mode, providers stay in `package.json` and your lockfile as normal dependencies. You can read the implementation in `node_modules` or in this repository, and you update by changing the package version. Because the packages are experimental, pin versions and read the changelog before upgrading.
+Legacy source-copy projects generated before the package migration (including `examples/basic-api/backend/email`) are frozen snapshots. They are not auto-updated; follow the [migration guide](/docs/email-packages-migration).
 
 ## Local first
 
-The scaffolded SMTP email directory includes a `docker-compose.yml` that starts Mailpit on your machine; the Resend scaffold does not include one. The SMTP provider's `.env.example` points at it. In library mode, point `SMTP_*` at any SMTP server you run, including a Mailpit instance started separately; neither email npm package includes the compose file. The S3 provider points at any endpoint, including MinIO.
+The email packages are local-first: Resend tests use injected HTTP stubs and never need live credentials, and SMTP tests use local fakes. Neither package includes a compose file. Backkit's email glue includes no compose file either; run any SMTP server you want (for example Mailpit or a local container) and point `SMTP_*` at it. Legacy copied-source projects may include their own compose file. The S3 provider points at any endpoint, including MinIO.
 
 Local development does not require a cloud account. Managed providers are a deployment choice, not a prerequisite.
 
 ## Status
 
-Capabilities and providers carry a status: `experimental`, `beta`, or `stable`. Everything in the registry is currently `experimental`, and the published provider packages are experimental too.
-
-Experimental means the contract may change in a minor release. Pin the version you scaffold or install, read the changelog before updating, and treat the generated code or package version as part of your project rather than something that updates itself. Published npm package versions match their provider manifests and changelogs; capability manifest versions track the capability contract independently. Check `npm view <package> version` for the package you installed.
+Capabilities and providers carry a status: `experimental`, `beta`, or `stable`. Everything in the registry is currently `experimental`, and published packages share that status. Experimental means a contract or package API may change in a minor release. Provider packages depend on explicit compatible canonical ranges, so align upgrades and keep a single compatible canonical copy to preserve `EmailError` identity and shared types. Check `npm view <package> version` for the versions currently available.

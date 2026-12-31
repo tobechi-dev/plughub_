@@ -10,7 +10,8 @@ const COLUMNS = [
       { label: 'Registry', href: '/registry', internal: true },
       { label: 'Documentation', href: '/docs', internal: true },
       { label: 'Quickstart', href: '/docs/quickstart', internal: true },
-      { label: 'Delivery modes', href: '/docs/concepts', internal: true },
+      { label: 'Concepts', href: '/docs/concepts', internal: true },
+      { label: 'Email migration guide', href: '/docs/email-packages-migration', internal: true },
       { label: 'CLI reference', href: '/docs/cli', internal: true },
     ],
   },
@@ -48,8 +49,8 @@ export function SiteFooter() {
             <span className="font-display text-[22px] font-bold tracking-[-0.03em]">plughub</span>
           </Link>
           <p className="mt-4 max-w-xs text-[13.5px] leading-relaxed text-muted">
-            An open-source registry of backend capabilities for Node. Scaffold editable TypeScript
-            with backkit, or install the same providers as npm packages and import them in-process.
+            A package-first, open-source registry of backend capabilities for Node. Install the
+            runtime and provider packages, or generate optional project glue with backkit.
           </p>
           <p className="mt-5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-muted">
             Maintained by Tobechukwu Ejiofor
@@ -93,7 +94,7 @@ export function SiteFooter() {
 
       <div className="page-shell flex flex-col gap-3 border-t border-rule py-5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-muted sm:flex-row sm:items-center sm:justify-between">
         <p>© 2026 Tobechukwu Ejiofor. Released under Apache-2.0.</p>
-        <p>Scaffold source. Import packages. Read contracts.</p>
+        <p>Packages first. Optional glue. Open contracts.</p>
       </div>
 
       <div className="pointer-events-none select-none overflow-hidden border-t border-rule/60">

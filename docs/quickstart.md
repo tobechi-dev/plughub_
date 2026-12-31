@@ -1,190 +1,20 @@
 # Quickstart
 
-This guide adds email to a Node project and sends a message through Resend or a local SMTP server. You can consume the provider two ways: scaffold its source with the `backkit` CLI, or install the provider package from npm and import it in-process. Both paths use the same provider code and contract. You need Node.js 22.11 or newer, a package manager, and a terminal. Run commands from your project root unless a step changes into `backend/email` or `backend/storage`.
+This guide adds email to a Node project and sends a message through Resend or an SMTP server. Plughub is package-first: install the canonical runtime together with a provider package and import it in-process. The optional Backkit CLI can generate a thin project with package dependencies and configuration files when you want them checked into your repo.
 
-## 1. Pick a delivery mode
+You need Node.js 22.11 or newer, a package manager, and a terminal. Commands use package names without assuming a version; check npm (`npm view <package> version`) for the versions currently published. Run commands from your project root unless a step changes directory.
 
-- **Scaffold (code generation)** copies editable TypeScript source into `./backend/email/`. Choose it when you want the files in your repository, want to run email as an HTTP service, or plan to edit the implementation. A scaffold is a snapshot with no upgrade command.
-- **Library (npm package)** installs the same provider as a normal npm dependency and imports its service factory in-process. Choose it when you want updates to follow `package.json` and your lockfile, and do not need generated files.
-
-The sections below walk through both paths separately. Use only one.
-
-## Path A: Scaffold (code generation)
-
-### 1. Run the CLI
+## 1. Install the email packages
 
 ```bash
-npx @plughub_/backkit init
+npm install @plughub_/email @plughub_/provider-email-resend
 ```
 
-`init` asks which capabilities you want, then which provider to use for each. Pick **Email** and **Resend**, or **SMTP** if you want a local inbox. It scaffolds into `./backend/<capability>`, writes a project-level `backkit.json`, and offers to install dependencies in each generated directory.
-
-To skip the interactive wizard, scaffold one capability directly:
-
-```bash
-npx @plughub_/backkit add email --provider resend
-```
-
-In a terminal, `add` offers to install dependencies. In a non-interactive shell, pass `--no-install` to scaffold without installing, or `--json` for machine-readable output:
-
-```bash
-npx @plughub_/backkit add email --provider resend --no-install
-```
+Use `@plughub_/provider-email-smtp` instead of `@plughub_/provider-email-resend` for SMTP. The provider package depends on a compatible `@plughub_/email` range; declaring the canonical package explicitly is recommended when your app imports canonical types, schemas, stores, or `EmailError`. Both email providers return the same canonical `EmailService` interface.
 
 ### 2. Set the provider configuration
 
-When a provider ships an `.env.example`, `init` and `add` copy it to `.env` inside the generated directory. Both email providers ship one. Fill in the values for the provider you chose.
-
-Resend:
-
-```dotenv
-RESEND_API_KEY=re_your_api_key
-PORT=8787
-```
-
-SMTP, with defaults that point at a local Mailpit instance:
-
-```dotenv
-SMTP_HOST=localhost
-SMTP_PORT=1025
-SMTP_USER=dev
-SMTP_PASSWORD=dev
-SMTP_SECURE=false
-PORT=8787
-```
-
-`PORT` is read directly by the scaffolded HTTP entry point (`src/main.ts`) and defaults to `8787`. It is not part of the provider configuration validated by `loadConfig()`, and importing the npm email packages does not use it.
-
-### 3. Start the service
-
-If you used `--no-install`, `--json`, or declined the install prompt, install dependencies in the generated directory first, then start the service:
-
-```bash
-cd backend/email
-pnpm install # only if dependencies are not installed yet
-pnpm dev
-```
-
-Use the install and run commands printed by the CLI for your package manager. `backkit` detects it from the nearest lockfile walking up from your project, falling back to `npm`; the equivalents are `npm run dev`, `yarn dev`, and `bun run dev`. The scaffolded provider starts an HTTP server on port `8787` by default.
-
-If you chose SMTP and want the bundled local Mailpit inbox, start it in another terminal before sending. The compose file is included only in the SMTP scaffold:
-
-```bash
-cd backend/email
-docker compose up -d
-```
-
-Open http://localhost:8025 to read delivered messages.
-
-Check that the service is running:
-
-```bash
-curl http://localhost:8787/health
-```
-
-```json
-{ "ok": true }
-```
-
-### 4. Send an email
-
-```bash
-curl -X POST http://localhost:8787/emails \
-  -H 'content-type: application/json' \
-  -d '{
-    "from": { "address": "you@example.com" },
-    "to": [{ "address": "dev@example.com" }],
-    "subject": "Hello from Plughub",
-    "text": "This went through the email contract."
-  }'
-```
-
-The service returns `202` with an email id. Read the record with `GET /emails/:id`. If you chose SMTP, open http://localhost:8025 to read the message in Mailpit.
-
-To import the scaffolded provider in-process instead of running the HTTP server, build the generated TypeScript first and import the compiled entry point from `./backend/email/dist/index.js` in your app:
-
-```bash
-cd backend/email
-pnpm build
-cd ../..
-```
-
-```ts
-import { createEmailService, loadConfig } from './backend/email/dist/index.js'
-
-const email = createEmailService(loadConfig())
-```
-
-The generated source is TypeScript (`src/index.ts` with NodeNext-style `.js` import specifiers), so plain Node cannot run it directly; `pnpm build` compiles it to `dist/index.js`. `loadConfig()` reads `process.env`; it does not load `.env` automatically. Load the file with your runtime (for example `node --env-file=backend/email/.env app.js` from the project root) or pass a config object directly.
-
-### 5. Add storage
-
-Run this from your project root (if you are still inside `backend/email`, run `cd ../..` first):
-
-```bash
-npx @plughub_/backkit add storage
-```
-
-Storage has one provider, S3, so the CLI selects it. The scaffold copies `.env.example` to `backend/storage/.env`; edit that file and set `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY`. Point them at any S3-compatible service, including MinIO or Cloudflare R2. `S3_ENDPOINT` must be an `http://` or `https://` URL, `S3_REGION` defaults to `us-east-1` when omitted, and `S3_PRESIGN_EXPIRY_SECONDS` controls the default download-link lifetime (`1`–`604800`, default `3600`).
-
-Storage is in-process only right now: the generated package has no `dev` or `start` script. Install dependencies if you skipped or declined installation, and build the generated TypeScript before importing it from plain Node:
-
-```bash
-cd backend/storage
-pnpm install # only if dependencies are not installed yet
-pnpm build
-```
-
-Use your package manager's equivalent commands if you are not using pnpm. Return to your project root, then import the compiled service in your app and let it read the environment (`loadConfig()` does not read `.env` automatically; use `node --env-file=backend/storage/.env` or your runtime's env loader):
-
-```ts
-import { createStorageService, loadConfig } from './backend/storage/dist/index.js'
-
-const storage = createStorageService(loadConfig())
-
-try {
-  const uploaded = await storage.uploadFile(
-    'uploads',
-    'hello.txt',
-    Buffer.from('hello'),
-    'text/plain',
-  )
-  console.log(uploaded.bucket, uploaded.key, uploaded.etag)
-
-  const url = await storage.getDownloadUrl('uploads', 'hello.txt', {
-    expiresInSeconds: 600,
-  })
-  console.log(url)
-} finally {
-  storage.close()
-}
-```
-
-### 6. Switch providers
-
-Run this from your project root (run `cd ../..` if you are still inside `backend/storage`). If dependencies were not installed, install them in the regenerated directory after switching.
-
-```bash
-npx @plughub_/backkit add email --provider smtp --force
-```
-
-`--force` deletes the old scaffold and its stale provider files, saves the old `.env` to `.env.bak`, creates a fresh `.env` for SMTP, and updates the project-level `backkit.json` if it exists. Set the new `.env` values and restart the service. An app that calls the HTTP contract does not change. If you import `createEmailService` from the generated source, the import path stays the same but the provider configuration shape changes.
-
-You can also remove `backend/email` and scaffold again without `--force`.
-
-## Path B: Library (npm package)
-
-### 1. Install a provider package
-
-```bash
-npm install @plughub_/provider-email-resend
-```
-
-Use `@plughub_/provider-email-smtp` for SMTP. The package adds a normal dependency to `package.json` and creates no `backend/` directory.
-
-### 2. Set environment variables
-
-Both email provider packages export `loadConfig()`, which reads and validates `process.env`. It does not read a `.env` file automatically. Load the file with your runtime or framework, or pass a config object directly.
+Both provider packages export `loadConfig()`, which reads and validates `process.env`. It does not read a `.env` file automatically. Load the file with your runtime or framework, or pass a config object directly.
 
 Resend:
 
@@ -192,7 +22,9 @@ Resend:
 RESEND_API_KEY=re_your_api_key
 ```
 
-SMTP:
+Optional Resend settings: `RESEND_TIMEOUT_MS` (default `10000`), `RESEND_MAX_RETRIES` (default `2`), and `RESEND_RETRY_BASE_DELAY_MS` (default `200`).
+
+SMTP, with values pointing at a local SMTP server:
 
 ```dotenv
 SMTP_HOST=localhost
@@ -201,6 +33,8 @@ SMTP_USER=dev
 SMTP_PASSWORD=dev
 SMTP_SECURE=false
 ```
+
+Optional SMTP settings: `SMTP_REQUIRE_TLS` (default `false`), `SMTP_TIMEOUT_MS` (default `10000`), `SMTP_MAX_RETRIES` (default `0`), and `SMTP_RETRY_BASE_DELAY_MS` (default `200`). `PORT` is not part of provider configuration; only an optional app-owned HTTP server uses a listen port.
 
 For example, run your app with Node's env-file flag:
 
@@ -227,22 +61,52 @@ const result = await email.sendEmail({
   from: { address: 'you@example.com' },
   to: [{ address: 'dev@example.com' }],
   subject: 'Hello from Plughub',
-  text: 'This went through the email provider.',
+  text: 'This went through the email provider package.',
 })
 
 console.log(result.id)
 console.log(await email.getEmailStatus(result.id))
 ```
 
-For SMTP, install `@plughub_/provider-email-smtp` and set the `SMTP_*` variables above. `createEmailService(loadConfig())` works the same way. If you want to read messages in Mailpit, point `SMTP_*` at an SMTP server you run locally; the bundled compose file is included with the scaffolded provider, not the npm package.
+For SMTP, install `@plughub_/provider-email-smtp`, set the `SMTP_*` variables above, and use the same calls. To read messages in Mailpit, point `SMTP_*` at an SMTP server you run locally; neither email package includes a compose file.
 
-### 4. Add storage from npm
+Importing the packages never starts an HTTP server. Each send records `status: 'sent'` after provider acceptance. The default store is process-local in-memory, bounded to 1000 records with a 24-hour TTL and oldest-first eviction. Pass a custom `store` to `createEmailService(config, { store })` if multiple instances or processes need shared status records.
+
+### 4. Optional: expose the email routes over HTTP
+
+The routes (`POST /emails`, `GET /emails/:id`, and `GET /health`) live in the optional `@plughub_/email-hono` adapter. It exports `createEmailApp(service)` and returns a Hono app; it is service-only and does not listen, bind a port, or manage shutdown. Install it with Hono and, if you use Node's server, `@hono/node-server`:
+
+```bash
+npm install @plughub_/email-hono hono @hono/node-server
+```
+
+```ts
+import { serve } from '@hono/node-server'
+import { createEmailApp } from '@plughub_/email-hono'
+import { createEmailService, loadConfig } from '@plughub_/provider-email-resend'
+
+const service = createEmailService(loadConfig())
+const app = createEmailApp(service)
+
+// App-owned server bootstrap: this starts listening in your process.
+// SEC-02 remains open: no authentication, authorization, rate limiting, body-size
+// limit, or TLS is added by the adapter. Add controls before public exposure.
+serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 8787 })
+```
+
+`POST /emails` validates JSON and input and returns `202` with an email id. `GET /emails/:id` reads the service's store, and `GET /health` returns `{ "ok": true }`. The adapter maps errors to `400` (invalid JSON/input), `408` (aborted), `502` (provider rejected/unavailable), `504` (provider timeout), and `500` (other failures), and logs only sanitized error fields. Provider `createServer` was removed; use `createEmailApp(service)`.
+
+> **SEC-02 warning:** `@plughub_/email-hono` is not a production-hardened HTTP gateway. It adds no authentication, authorization, sender/tenant policy, rate limiting, body-size limit, or TLS, and defaults no port or host. If you expose it, own the bootstrap and put authentication, rate limiting, and TLS in your app or reverse proxy.
+
+### 5. Add storage
+
+Storage remains on its existing legacy source-copy scaffolding path and npm provider package; it is in-process only and has no HTTP server.
+
+From npm:
 
 ```bash
 npm install @plughub_/provider-storage-s3
 ```
-
-Configure `S3_ENDPOINT` (with `http://` or `https://`), `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and optionally `S3_REGION` (`us-east-1` by default) and `S3_PRESIGN_EXPIRY_SECONDS` (`1`–`604800`, default `3600`), then import the service:
 
 ```ts
 import { createStorageService, loadConfig } from '@plughub_/provider-storage-s3'
@@ -256,7 +120,7 @@ try {
     Buffer.from('hello'),
     'text/plain',
   )
-  console.log(uploaded.etag)
+  console.log(uploaded.bucket, uploaded.key, uploaded.etag)
 
   const url = await storage.getDownloadUrl('uploads', 'hello.txt', {
     expiresInSeconds: 600,
@@ -267,11 +131,74 @@ try {
 }
 ```
 
-Storage has no HTTP server in either delivery mode.
+Configure `S3_ENDPOINT` (with `http://` or `https://`), `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and optionally `S3_REGION` (`us-east-1` by default) and `S3_PRESIGN_EXPIRY_SECONDS` (`1`–`604800`, default `3600`). Point them at any S3-compatible service, including MinIO or Cloudflare R2. `loadConfig()` does not load `.env` automatically.
 
-### 5. Switch providers in library mode
+If you want Storage's legacy source-copy scaffold, run `npx @plughub_/backkit add storage` from your project root. It copies `registry/storage/providers/s3` into `backend/storage/`, generates `backend/storage/.env` (`0600`), and has no `dev` or `start` script. Install dependencies and build the generated TypeScript before importing it from plain Node:
 
-Replace the provider package, then update the import specifier and environment values:
+```bash
+cd backend/storage
+pnpm install # only if dependencies are not installed yet
+pnpm build
+```
+
+```ts
+import { createStorageService, loadConfig } from './backend/storage/dist/index.js'
+
+const storage = createStorageService(loadConfig())
+```
+
+## Optional: Backkit-generated email glue
+
+Backkit is optional. Use it when you want a small project-owned package with configuration and smoke tests; it does not copy the email runtime or provider implementation.
+
+### In-process default
+
+```bash
+npx @plughub_/backkit add email --provider resend
+```
+
+`add` generates `backend/email/` containing `package.json` (depending on `@plughub_/email` and the selected provider package only), `src/email.ts` (thin glue exporting `createEmailServiceFromEnv`), `.env.example`, `.env` (mode `0600`), `backkit.json`, `tsconfig.json`, `README.md`, and `tests/smoke.test.ts`. It offers to install dependencies using the package manager detected from the nearest lockfile. In a non-interactive shell, pass `--no-install` to scaffold without installing, or `--json` for machine-readable output:
+
+```bash
+npx @plughub_/backkit add email --provider resend --no-install
+```
+
+There is no HTTP server, Hono dependency, `createServer`, or `dev`/`start` script in the default project.
+
+### Explicit HTTP opt-in
+
+```bash
+npx @plughub_/backkit add email --provider smtp --http --no-install
+```
+
+`--http` adds `src/app.ts` and `src/main.ts`, plus `@plughub_/email-hono`, `hono`, and `@hono/node-server` dependencies and `dev`/`start` scripts. The generated server binds to loopback `127.0.0.1:8787` by default and adds baseline application-owned guardrails:
+
+| Variable                  | Default           | Behavior                                                                |
+| ------------------------- | ----------------- | ----------------------------------------------------------------------- |
+| `HOST`                    | `127.0.0.1`       | Non-loopback values print a prominent warning; not supported by default |
+| `PORT`                    | `8787`            | Listen port                                                             |
+| `MAX_BODY_BYTES`          | `1048576` (1 MiB) | Oversized body gets `413` before JSON parsing/logging                   |
+| `REQUEST_TIMEOUT_MS`      | `30000` (30s)     | Exceeded request gets `504`                                             |
+| `MAX_CONCURRENT_REQUESTS` | `10`              | Excess concurrent requests get `503`                                    |
+| `SHUTDOWN_TIMEOUT_MS`     | `10000` (10s)     | Bounded graceful SIGINT/SIGTERM drain                                   |
+
+The CLI guidance, generated README, `.env.example`, and startup logs warn that these are baseline guardrails, not full security hardening. The generated HTTP server has **no authentication, authorization, sender/tenant policy, rate limiting, or TLS**; SEC-02 remains open. Do not expose it publicly without separate controls.
+
+After generating, install dependencies if needed and run the HTTP scripts from `backend/email`:
+
+```bash
+cd backend/email
+pnpm install # only if dependencies are not installed yet
+pnpm dev    # or npm run dev / yarn dev / bun dev
+```
+
+The generated README documents the exact config fields and usage; `backkit.json` records the generator version, capability/provider versions, explicit package ranges, mode, owned files, and timestamp. If registry package metadata is missing or invalid, generation fails clearly with no source-copy fallback.
+
+### Switching providers or regenerating
+
+For Backkit-generated email projects, `--force` backs up the existing `backend/email` to a sibling timestamped backup directory before changing anything, preserving files for review or restoration. An existing `.env` is preserved for the same provider; when switching providers, the old `.env` is saved as `.env.bak` with mode `0600` and a fresh `.env` is generated. Other generated files are regenerated from packages. See the [CLI reference](/docs/cli) and [migration guide](/docs/email-packages-migration).
+
+For direct packages, switch by changing the provider package and config:
 
 ```bash
 npm uninstall @plughub_/provider-email-resend
@@ -284,11 +211,12 @@ import { createEmailService, loadConfig } from '@plughub_/provider-email-smtp'
 const email = createEmailService(loadConfig())
 ```
 
-Calls to `sendEmail` and `getEmailStatus` do not change. Provider package versions are experimental, so pin them in `package.json` and update deliberately. If you prefer generated source, remove `backend/email` and scaffold the other provider as in Path A.
+Calls to `sendEmail` and `getEmailStatus` do not change. The provider config type and package specifier do. Keep one compatible copy of `@plughub_/email` in your dependency graph so `EmailError`, `isEmailError`, schemas, and types keep shared identity.
 
 ## Next
 
-- [Core concepts](/docs/concepts) explains contracts, providers, adapters, and swapping in both modes.
-- [CLI reference](/docs/cli) covers flags, JSON output, and registry discovery for the scaffold path.
-- [Registry](/docs/registry) lists what ships and how both distribution channels work.
+- [Core concepts](/docs/concepts) explains packages, canonical runtime, providers, optional Hono HTTP, Backkit glue, and swapping.
+- [Email package migration guide](/docs/email-packages-migration) covers legacy copied-source projects and `createServer` removal.
+- [CLI reference](/docs/cli) covers optional Backkit flags, JSON output, backup behavior, and registry discovery.
+- [Registry](/docs/registry) lists what ships and how package metadata and distribution work.
 - [Troubleshooting](/docs/troubleshooting) lists known problems and fixes.

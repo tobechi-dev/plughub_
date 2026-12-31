@@ -1,8 +1,13 @@
+import { EmailError } from '@plughub_/email'
+import {
+  createRequestSignal,
+  type OutgoingMail,
+  runWithRetries,
+  type Transport,
+  type TransportSendOptions,
+} from '@plughub_/email/provider'
 import nodemailer from 'nodemailer'
 import { type ResolvedSmtpConfig, resolveSmtpConfig, type SmtpConfig } from '../config.js'
-import { EmailError } from '../errors.js'
-import { createRequestSignal, runWithRetries } from '../reliability.js'
-import type { OutgoingMail, Transport, TransportSendOptions } from '../transport.js'
 
 export function createNodemailerTransport(config: SmtpConfig): Transport {
   const resolved = resolveSmtpConfig(config)
@@ -22,23 +27,28 @@ async function sendAttempt(
   mail: OutgoingMail,
   options: TransportSendOptions,
 ): Promise<{ id: string }> {
-  const requestSignal = createRequestSignal(options.signal, config.timeoutMs)
-  const transporter = nodemailer.createTransport({
-    host: config.host,
-    port: config.port,
-    secure: config.secure,
-    requireTLS: config.requireTLS,
-    connectionTimeout: config.timeoutMs,
-    greetingTimeout: config.timeoutMs,
-    socketTimeout: config.timeoutMs,
-    auth: { user: config.user, pass: config.password },
-  })
+  let requestSignal: ReturnType<typeof createRequestSignal> | undefined
+  let transporter: ReturnType<typeof nodemailer.createTransport> | undefined
 
   try {
+    requestSignal = createRequestSignal(options.signal, config.timeoutMs)
+    const activeRequestSignal = requestSignal
+    transporter = nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      requireTLS: config.requireTLS,
+      connectionTimeout: config.timeoutMs,
+      greetingTimeout: config.timeoutMs,
+      socketTimeout: config.timeoutMs,
+      auth: { user: config.user, pass: config.password },
+    })
+    const activeTransporter = transporter
+
     return await new Promise<{ id: string }>((resolve, reject) => {
       let settled = false
       const cleanup = (): void => {
-        requestSignal.signal.removeEventListener('abort', onAbort)
+        activeRequestSignal.signal.removeEventListener('abort', onAbort)
       }
       const finish = (handler: () => void): void => {
         if (settled) return
@@ -48,11 +58,11 @@ async function sendAttempt(
       }
       const onAbort = (): void => {
         try {
-          transporter.close()
+          activeTransporter.close()
         } catch {
           // Closing an already-closed transporter is harmless.
         }
-        if (requestSignal.didTimeout()) {
+        if (activeRequestSignal.didTimeout()) {
           finish(() =>
             reject(
               new EmailError('SMTP request timed out', {
@@ -66,14 +76,14 @@ async function sendAttempt(
         }
       }
 
-      if (requestSignal.signal.aborted) {
+      if (activeRequestSignal.signal.aborted) {
         onAbort()
         return
       }
-      requestSignal.signal.addEventListener('abort', onAbort, { once: true })
+      activeRequestSignal.signal.addEventListener('abort', onAbort, { once: true })
 
       try {
-        transporter.sendMail(buildMessage(mail)).then(
+        activeTransporter.sendMail(buildMessage(mail)).then(
           (info) => {
             const messageId = typeof info.messageId === 'string' ? info.messageId.trim() : ''
             if (messageId.length === 0) {
@@ -96,12 +106,16 @@ async function sendAttempt(
         finish(() => reject(classifySmtpError(error)))
       }
     })
+  } catch (error) {
+    throw classifySmtpError(error)
   } finally {
-    requestSignal.cleanup()
-    try {
-      transporter.close()
-    } catch {
-      // Ignore cleanup failures.
+    requestSignal?.cleanup()
+    if (transporter !== undefined) {
+      try {
+        transporter.close()
+      } catch {
+        // Ignore cleanup failures.
+      }
     }
   }
 }
