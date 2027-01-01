@@ -92,7 +92,12 @@ test('brand metadata, icons, and social image are served', async ({ request }) =
     expect((await response.body()).byteLength, `${path} should not be empty`).toBeGreaterThan(0)
   }
 
+  const favicon = await (await request.get('/favicon.svg')).text()
+  expect(favicon).toContain('#0b1519')
+  expect(favicon).not.toContain('#d9ff43')
+
   const html = await (await request.get('/')).text()
+  expect(html).toContain('rel="icon" type="image/svg+xml" href="/favicon.svg?v=2"')
   expect(html).toContain('rel="apple-touch-icon"')
   expect(html).toContain('property="og:image"')
   expect(html).toContain('content="https://plughub-navy.vercel.app/og-image.png"')
