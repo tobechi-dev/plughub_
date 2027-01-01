@@ -104,6 +104,23 @@ test('brand metadata, icons, and social image are served', async ({ request }) =
   expect(html).toContain('name="twitter:card" content="summary_large_image"')
 })
 
+test('footer colophon shows the current year and links back to the top', async ({ page }) => {
+  await page.goto('/docs/quickstart', { waitUntil: 'networkidle' })
+  const footer = page.getByRole('contentinfo')
+  const year = await page.evaluate(() => new Date().getFullYear())
+
+  await expect(footer.getByText('Packages first. Optional glue. Open contracts.')).toBeVisible()
+  await expect(footer.getByText(`© ${year} Plughub contributors`)).toBeVisible()
+  await expect(footer).not.toContainText('Tobechukwu')
+
+  const backToTop = footer.getByRole('link', { name: 'Back to top' })
+  await backToTop.scrollIntoViewIfNeeded()
+  await backToTop.click()
+
+  await expect(page).toHaveURL(/#top$/)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+})
+
 test('registry console switches install path and providers using manifest data', async ({
   page,
 }) => {

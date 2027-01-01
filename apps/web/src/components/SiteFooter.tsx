@@ -1,4 +1,4 @@
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUp, ArrowUpRight } from 'lucide-react'
 import { GITHUB_URL, NPM_URL } from '../lib/meta'
 import { Link } from '../lib/router'
 import { BrandMark } from './BrandMark'
@@ -45,6 +45,8 @@ const COLUMNS = [
 ]
 
 export function SiteFooter() {
+  const year = new Date().getFullYear()
+
   return (
     <footer className="mt-auto border-t border-rule bg-paper">
       <div className="page-shell grid gap-10 py-12 md:grid-cols-[1.2fr_2fr] md:py-14">
@@ -57,9 +59,7 @@ export function SiteFooter() {
             A package-first, open-source registry of backend capabilities for Node. Install the
             runtime and provider packages, or generate optional project glue with backkit.
           </p>
-          <p className="mt-5 text-sm text-muted">
-            Apache-2.0 license · Maintained by Tobechukwu Ejiofor
-          </p>
+          <p className="mt-5 text-sm text-muted">Apache-2.0 license · Open source</p>
         </div>
 
         <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
@@ -95,10 +95,45 @@ export function SiteFooter() {
         </div>
       </div>
 
-      <div className="border-t border-rule">
-        <div className="page-shell flex flex-col gap-2 py-5 font-mono text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 Tobechukwu Ejiofor. Released under Apache-2.0.</p>
-          <p>Packages first. Optional glue. Open contracts.</p>
+      <div className="border-t border-rule bg-paper-2">
+        <div className="page-shell">
+          <div className="grid md:grid-cols-[minmax(0,1fr)_15.5rem_12.5rem]">
+            <div className="flex items-center gap-3.5 py-6 md:min-h-[6.75rem] md:py-7 md:pr-8">
+              <span className="hidden h-2.5 w-2.5 shrink-0 bg-signal sm:block" aria-hidden="true" />
+              <p className="font-display text-[clamp(1.3rem,2.2vw,1.95rem)] font-semibold leading-[1.1] tracking-[-0.025em] text-ink [font-stretch:106%]">
+                Packages first. Optional glue. Open contracts.
+              </p>
+            </div>
+
+            <div className="flex flex-col justify-center gap-1.5 border-t border-rule py-5 md:border-l md:border-t-0 md:px-7 md:py-6">
+              <a
+                href={`${GITHUB_URL}/blob/main/LICENSE`}
+                target="_blank"
+                rel="noreferrer"
+                className="w-fit text-sm text-ink underline decoration-rule-strong underline-offset-4 transition-colors hover:decoration-signal-deep"
+              >
+                Apache-2.0 license
+              </a>
+              <p className="font-mono text-xs leading-5 text-muted">
+                © {year} Plughub contributors
+              </p>
+            </div>
+
+            <div className="border-t border-rule md:border-l md:border-t-0">
+              <a
+                href="#top"
+                className="group flex h-full min-h-14 items-center justify-between gap-3 py-4 font-mono text-xs text-ink transition-colors hover:bg-signal md:min-h-[6.75rem] md:px-6"
+              >
+                <span>Back to top</span>
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-rule-strong bg-paper transition-colors group-hover:border-ink group-hover:bg-ink group-hover:text-paper">
+                  <ArrowUp
+                    className="h-4 w-4 motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5"
+                    aria-hidden="true"
+                  />
+                </span>
+              </a>
+            </div>
+          </div>
         </div>
       </div>
     </footer>
