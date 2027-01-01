@@ -1,6 +1,6 @@
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, X } from 'lucide-react'
 import { cn } from '../lib/cn'
-import { useCopy } from '../lib/useCopy'
+import { copyAnnouncement, useCopy } from '../lib/useCopy'
 
 interface CopyCommandProps {
   command: string
@@ -10,34 +10,33 @@ interface CopyCommandProps {
 }
 
 export function CopyCommand({ command, tone = 'dark', size = 'md', className }: CopyCommandProps) {
-  const { copied, copy } = useCopy()
+  const { copied, failed, copy } = useCopy()
+  const announcement = copyAnnouncement(copied, failed)
 
   return (
     <div
       className={cn(
-        'group flex min-w-0 max-w-full items-stretch overflow-hidden rounded-lg border font-mono',
-        tone === 'dark' && 'border-white/10 bg-[#10130f] text-[#e8eadf]',
-        tone === 'light' && 'border-rule bg-paper-2 text-ink',
+        'flex min-w-0 max-w-full items-stretch overflow-hidden rounded-[4px] border font-mono',
+        tone === 'dark' && 'surface-dark border-white/15 bg-ink-2 text-code-text',
+        tone === 'light' && 'border-rule-strong/70 bg-paper-2 text-ink',
         tone === 'inline' && 'border-rule bg-transparent text-ink',
         className,
       )}
     >
       <div
         className={cn(
-          'flex min-w-0 flex-1 items-center px-3 sm:px-3.5',
-          size === 'sm'
-            ? 'py-2 text-[11.5px] sm:text-[12.5px]'
-            : 'py-2.5 text-[12px] sm:py-3 sm:text-[13.5px]',
+          'flex min-w-0 flex-1 items-center px-3 text-sm leading-5 sm:px-3.5',
+          size === 'sm' ? 'py-2' : 'py-2.5',
         )}
       >
-        <code
-          className={cn(
-            // Wrap long commands instead of clipping them in narrow cards.
-            'block min-w-0 max-w-full whitespace-pre-wrap break-words',
-            tone === 'dark' ? 'text-[#e8eadf]' : 'text-ink',
-          )}
-        >
-          <span className={cn('select-none', tone === 'dark' ? 'text-accent' : 'text-muted')}>
+        <code className="block min-w-0 max-w-full whitespace-pre-wrap break-words text-left">
+          <span
+            aria-hidden="true"
+            className={cn(
+              'select-none',
+              tone === 'dark' ? 'text-signal-bright' : 'text-signal-deep',
+            )}
+          >
             ${' '}
           </span>
           {command}
@@ -46,17 +45,30 @@ export function CopyCommand({ command, tone = 'dark', size = 'md', className }: 
       <button
         type="button"
         onClick={() => void copy(command)}
-        aria-label={copied ? 'Copied to clipboard' : `Copy command: ${command}`}
+        aria-label={
+          copied ? 'Copied' : failed ? 'Copy failed. Try again' : `Copy command: ${command}`
+        }
         className={cn(
-          'flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 border-l px-3 text-[10.5px] uppercase tracking-[0.14em] transition-colors sm:min-h-0 sm:min-w-0',
+          'flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 border-l px-3 font-mono text-xs transition-colors',
           tone === 'dark'
-            ? 'border-white/10 text-white/50 hover:bg-accent hover:text-ink'
-            : 'border-rule text-muted hover:bg-ink hover:text-paper',
+            ? 'border-white/15 text-code-text hover:bg-signal hover:text-ink'
+            : 'border-rule text-ink hover:bg-ink hover:text-paper',
+          copied && (tone === 'dark' ? 'text-signal-bright' : 'text-signal-deep'),
+          failed && (tone === 'dark' ? 'text-signal-bright' : 'text-signal-deep'),
         )}
       >
-        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-        <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy'}</span>
+        {copied ? (
+          <Check className="h-4 w-4" aria-hidden="true" />
+        ) : failed ? (
+          <X className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <Copy className="h-4 w-4" aria-hidden="true" />
+        )}
+        <span>{copied ? 'Copied' : failed ? 'Failed' : 'Copy'}</span>
       </button>
+      <span role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </span>
     </div>
   )
 }

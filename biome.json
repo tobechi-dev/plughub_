@@ -7,6 +7,9 @@
       "!**/dist",
       "!**/.turbo",
       "!**/.changeset",
+      "!**/test-results",
+      "!**/playwright-report",
+      "!**/blob-report",
       "!**/pnpm-lock.yaml"
     ]
   },

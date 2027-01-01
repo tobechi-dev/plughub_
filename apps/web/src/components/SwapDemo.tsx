@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { cn } from '../lib/cn'
 import { CodeBlock } from './CodeBlock'
 
-type Mode = 'http' | 'packages'
+type Mode = 'packages' | 'http'
 
 const HTTP_SNIPPET = `// App-owned HTTP bootstrap (SEC-02 remains open)
 import { serve } from '@hono/node-server'
@@ -39,18 +39,22 @@ const MODES: { id: Mode; label: string; kicker: string }[] = [
 
 export function SwapDemo() {
   const [mode, setMode] = useState<Mode>('packages')
+  const active = MODES.find((option) => option.id === mode) ?? MODES[0]
 
   return (
-    <div className="rounded-xl border border-rule bg-paper-2">
-      <div className="flex flex-col gap-3 border-b border-rule p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex w-full min-w-0 rounded-lg border border-rule bg-paper p-1 sm:w-auto">
+    <div className="sheet overflow-hidden rounded-[6px]">
+      <div className="flex flex-col gap-3 border-b border-rule px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <fieldset
+          aria-label="Calling mode"
+          className="m-0 flex w-full min-w-0 flex-col gap-1 rounded-[4px] border border-rule bg-paper p-1 sm:inline-flex sm:w-auto sm:flex-row"
+        >
           {MODES.map((option) => (
             <button
               key={option.id}
               type="button"
               onClick={() => setMode(option.id)}
               className={cn(
-                'min-h-11 min-w-0 flex-1 whitespace-normal rounded-md px-1.5 py-1.5 text-center text-[11.5px] font-medium leading-tight transition-colors sm:min-h-0 sm:flex-none sm:whitespace-nowrap sm:px-3.5 sm:text-[12.5px]',
+                'min-h-10 min-w-0 rounded-[3px] px-3.5 text-sm font-medium transition-colors sm:flex-none',
                 mode === option.id ? 'bg-ink text-paper' : 'text-muted hover:text-ink',
               )}
               aria-pressed={mode === option.id}
@@ -58,13 +62,11 @@ export function SwapDemo() {
               {option.label}
             </button>
           ))}
-        </div>
-        <p className="font-mono text-[10px] uppercase tracking-[0.13em] text-muted">
-          {MODES.find((option) => option.id === mode)?.kicker}
-        </p>
+        </fieldset>
+        <p className="font-mono text-xs text-muted">{active.kicker}</p>
       </div>
 
-      <div className="grid gap-5 p-5 lg:grid-cols-[1.35fr_1fr]">
+      <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[1.3fr_1fr]">
         <div className="min-w-0 space-y-4">
           {mode === 'http' ? (
             <CodeBlock code={HTTP_SNIPPET} lang="ts" title="App-owned Hono server" />
@@ -76,12 +78,10 @@ export function SwapDemo() {
           )}
         </div>
 
-        <div className="min-w-0 flex flex-col justify-between gap-5">
+        <div className="flex min-w-0 flex-col justify-between gap-6">
           <div>
-            <h3 className="font-display text-xl font-semibold tracking-tight">
-              What changes when you swap
-            </h3>
-            <ul className="mt-4 space-y-3 text-[13.5px] leading-relaxed text-muted">
+            <h3 className="display-3">What changes when you swap</h3>
+            <ul className="mt-4 space-y-3 text-sm leading-relaxed text-muted">
               {(mode === 'http'
                 ? [
                     'Install the other provider package and update environment variables; the routes stay POST /emails, GET /emails/:id, and GET /health.',
@@ -97,14 +97,14 @@ export function SwapDemo() {
                   ]
               ).map((item) => (
                 <li key={item} className="flex gap-2.5">
-                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink" />
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-signal-deep" aria-hidden="true" />
                   <span>{item}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          <p className="border-t border-rule pt-4 text-[12.5px] leading-relaxed text-muted">
+          <p className="border-t border-rule pt-4 text-sm leading-relaxed text-muted">
             {mode === 'http'
               ? 'Optional HTTP keeps callers on the same contract routes, but moving routes into @plughub_/email-hono does not harden them. Add authentication, authorization, rate limits, body limits, and TLS at the app or reverse-proxy layer.'
               : 'Packages are the runtime; Backkit is an optional installer and glue generator. Storage S3 remains on its legacy source-copy scaffold path (in-process only) pending a separate migration.'}

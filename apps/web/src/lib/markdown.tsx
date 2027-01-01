@@ -1,5 +1,6 @@
 import { createElement, type ReactNode } from 'react'
 import { CodeBlock } from '../components/CodeBlock'
+import { ScrollRegion } from '../components/ui/ScrollRegion'
 import { cn } from './cn'
 import { Link } from './router'
 
@@ -276,6 +277,7 @@ function renderBlock(block: Block, index: number): ReactNode {
           </h1>
         )
       }
+      const sectionTitle = block.text.replace(/[`*]/g, '')
       return createElement(
         `h${block.level}`,
         { key: index, id: block.id, className: 'doc-heading' },
@@ -284,7 +286,7 @@ function renderBlock(block: Block, index: number): ReactNode {
           key="anchor"
           className="doc-anchor"
           href={`#${block.id}`}
-          aria-label="Link to this section"
+          aria-label={`Link to section: ${sectionTitle}`}
         >
           #
         </a>,
@@ -294,7 +296,13 @@ function renderBlock(block: Block, index: number): ReactNode {
       return <p key={index}>{renderInline(block.text, `p${index}`)}</p>
     case 'code':
       return (
-        <CodeBlock key={index} code={block.code} lang={block.lang || undefined} variant="doc" />
+        <CodeBlock
+          key={index}
+          code={block.code}
+          lang={block.lang || undefined}
+          variant="doc"
+          regionLabel={`${block.lang || 'text'} code sample ${index + 1}`}
+        />
       )
     case 'list': {
       const Tag = block.ordered ? 'ol' : 'ul'
@@ -308,7 +316,11 @@ function renderBlock(block: Block, index: number): ReactNode {
     }
     case 'table':
       return (
-        <div key={index} className="doc-table-wrap">
+        <ScrollRegion
+          key={index}
+          label={`Table ${index + 1}: ${block.head.join(', ')}`}
+          className="doc-table-wrap"
+        >
           <table className="doc-table">
             <thead>
               <tr>
@@ -327,7 +339,7 @@ function renderBlock(block: Block, index: number): ReactNode {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )
     case 'quote':
       return (

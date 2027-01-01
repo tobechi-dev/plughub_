@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 
 export const SITE_NAME = 'Plughub'
 export const SITE_URL = 'https://plughub-navy.vercel.app'
+export const SITE_IMAGE = `${SITE_URL}/og-image.png`
 export const SITE_DESCRIPTION =
   'An open-source, package-first registry of backend capabilities for Node. Install the canonical runtime and provider packages, or use the optional backkit CLI to generate thin project glue.'
 export const GITHUB_URL = 'https://github.com/tobechi-dev/plughub_'
@@ -28,8 +29,16 @@ export function usePageMeta(title: string, description = SITE_DESCRIPTION): void
     setMeta('meta[name="description"]', 'name', 'description', description)
     setMeta('meta[property="og:title"]', 'property', 'og:title', fullTitle)
     setMeta('meta[property="og:description"]', 'property', 'og:description', description)
+    setMeta('meta[property="og:image"]', 'property', 'og:image', SITE_IMAGE)
+    setMeta(
+      'meta[property="og:url"]',
+      'property',
+      'og:url',
+      `${SITE_URL}${window.location.pathname}`,
+    )
     setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', fullTitle)
     setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', description)
+    setMeta('meta[name="twitter:image"]', 'name', 'twitter:image', SITE_IMAGE)
 
     let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')
     if (!canonical) {

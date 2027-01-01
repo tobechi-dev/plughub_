@@ -1,22 +1,20 @@
-// biome-ignore-all lint/a11y/noNoninteractiveTabindex: scrollable registry output must be keyboard focusable
 import {
   ArrowRight,
   ArrowUpRight,
-  BookOpen,
-  Boxes,
   Bug,
-  Check,
   ExternalLink,
   HeartHandshake,
   MessagesSquare,
   Package,
-  Server,
   ShieldCheck,
   Terminal,
 } from 'lucide-react'
+import { CodeBlock } from '../components/CodeBlock'
 import { CopyCommand } from '../components/CopyCommand'
-import { StatusBadge } from '../components/StatusBadge'
+import { RegistryConsole } from '../components/RegistryConsole'
 import { SwapDemo } from '../components/SwapDemo'
+import { buttonClass } from '../components/ui/Button'
+import { ScrollRegion } from '../components/ui/ScrollRegion'
 import { docs } from '../lib/docs'
 import { GITHUB_URL, NPM_URL, SITE_DESCRIPTION, usePageMeta } from '../lib/meta'
 import {
@@ -24,15 +22,10 @@ import {
   capabilityEntries,
   installCommand,
   libraryInstallCommand,
+  libraryInstallPackages,
   providerCount,
-  providerMode,
 } from '../lib/registry'
 import { Link } from '../lib/router'
-
-const LIST_OUTPUT = `ID       NAME     VERSION  STATUS        PROVIDERS
-───────  ───────  ───────  ────────────  ────────────
-email    Email    0.1.0    experimental  resend, smtp
-storage  Storage  0.1.0    experimental  s3`
 
 const TREE = `your-app/
 ├── src/
@@ -51,10 +44,6 @@ const TREE = `your-app/
 ├── backkit.json
 └── package.json`
 
-const CONTRACT_SURFACE = capabilityEntries.flatMap((capability) =>
-  (capability.manifest.exports ?? []).map((entry) => `${entry.name}()`),
-)
-
 const LIBRARY_SNIPPET = `import { createEmailService, loadConfig } from '@plughub_/provider-email-resend'
 
 const email = createEmailService(loadConfig())
@@ -65,74 +54,108 @@ const result = await email.sendEmail({
   text: 'Sent in-process.',
 })`
 
+const emailProviderId =
+  capabilityEntries.find((capability) => capability.manifest.id === 'email')?.providers[0]?.id ??
+  'resend'
+const PACKAGE_COMMAND = libraryInstallCommand('email', emailProviderId)
+const GLUE_COMMAND = installCommand('email', emailProviderId)
+const HTTP_GLUE_COMMAND = installCommand('email', emailProviderId, { http: true })
+
+const REGISTRY_PACKAGES = Array.from(
+  new Set(
+    capabilityEntries.flatMap((capability) =>
+      capability.providers.flatMap((provider) =>
+        libraryInstallPackages(capability.manifest.id, provider.id),
+      ),
+    ),
+  ),
+)
+
+const CONTRACT_SURFACE = capabilityEntries.flatMap((capability) =>
+  (capability.manifest.exports ?? []).map((entry) => `${entry.name}()`),
+)
+
 const COMMUNITY_LINKS = [
   {
     title: 'Ask a question',
-    description:
-      'GitHub Discussions is for “how do I…” questions, ideas, and showing what you built.',
+    description: 'How do I, ideas, and show-and-tell live in GitHub Discussions.',
     href: `${GITHUB_URL}/discussions`,
     icon: MessagesSquare,
-    action: 'Open Discussions',
   },
   {
     title: 'Report a bug',
-    description:
-      'Use the bug template with a command, expected result, and the smallest reproduction you have.',
+    description: 'Include the command, expected result, and smallest reproduction.',
     href: `${GITHUB_URL}/issues/new/choose`,
     icon: Bug,
-    action: 'Open an issue',
   },
   {
     title: 'Contribute a fix',
-    description:
-      'Focused pull requests with a test or a clear reproduction get reviewed fastest. Issues labelled good first issue are scoped for newcomers.',
+    description: 'Focused pull requests with a test or repro review fastest.',
     href: `${GITHUB_URL}/blob/main/CONTRIBUTING.md`,
     icon: HeartHandshake,
-    action: 'Read CONTRIBUTING.md',
   },
   {
     title: 'Report a vulnerability',
-    description:
-      'Follow the security policy instead of opening a public issue. Include the affected version and a repro.',
+    description: 'Follow the security policy instead of opening a public issue.',
     href: `${GITHUB_URL}/blob/main/SECURITY.md`,
     icon: ShieldCheck,
-    action: 'Read SECURITY.md',
   },
 ]
 
-function SectionHeading({
-  eyebrow,
-  title,
-  body,
-  action,
-}: {
-  eyebrow: string
-  title: string
-  body?: string
-  action?: { label: string; to: string }
-}) {
+const PACKAGE_FACTS: { label: string; value: string }[] = [
+  {
+    label: 'Runtime',
+    value:
+      'The canonical runtime owns shared schemas, errors, the bounded status store, and the service API. Providers implement config and transport.',
+  },
+  {
+    label: 'HTTP',
+    value:
+      'None by default. Add optional @plughub_/email-hono and serve it yourself; SEC-02 remains open.',
+  },
+  {
+    label: 'Updates',
+    value:
+      'Follow package.json and your lockfile. Keep one compatible @plughub_/email copy so error and type identity stay shared.',
+  },
+  {
+    label: 'Storage',
+    value:
+      'In-process @plughub_/provider-storage-s3. Storage S3 migration is a separate follow-up.',
+  },
+]
+
+const GLUE_FACTS: { label: string; value: string }[] = [
+  {
+    label: 'Output',
+    value:
+      'Thin project-owned glue in ./backend/<capability>/ that depends on the packages. No copied runtime.',
+  },
+  {
+    label: 'Email default',
+    value:
+      'In-process package glue. --http opts into an app-owned Hono server with baseline loopback-first guardrails.',
+  },
+  {
+    label: 'Updates',
+    value: 'Update package dependencies, or regenerate with --force after a timestamped backup.',
+  },
+  {
+    label: 'Storage legacy',
+    value: 'Storage S3 keeps its legacy source-copy scaffold and runs in-process only.',
+  },
+]
+
+function FactList({ facts }: { facts: { label: string; value: string }[] }) {
   return (
-    <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-      <div className="max-w-2xl">
-        <p className="eyebrow">
-          <span className="h-1.5 w-1.5 rounded-full bg-ink" aria-hidden="true" />
-          {eyebrow}
-        </p>
-        <h2 className="mt-4 font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] md:text-5xl">
-          {title}
-        </h2>
-        {body && <p className="mt-4 text-[15px] leading-relaxed text-muted md:text-base">{body}</p>}
-      </div>
-      {action && (
-        <Link
-          to={action.to}
-          className="group inline-flex shrink-0 items-center gap-2 border-b border-ink/25 pb-1 font-mono text-[11px] uppercase tracking-[0.13em] text-ink transition-colors hover:border-ink"
-        >
-          {action.label}
-          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-        </Link>
-      )}
-    </div>
+    <dl className="mt-5 divide-y divide-rule border-y border-rule text-sm">
+      {facts.map((fact) => (
+        <div key={fact.label} className="grid gap-0.5 py-2.5 sm:grid-cols-[5.5rem_1fr] sm:gap-3">
+          <dt className="font-mono text-xs leading-5 text-muted">{fact.label}</dt>
+          <dd className="leading-relaxed text-ink/85">{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
@@ -141,678 +164,419 @@ export function Home() {
 
   return (
     <>
-      <section className="hero-canvas border-b border-rule">
-        <div className="page-shell grid items-center gap-12 py-14 lg:grid-cols-[1.02fr_0.98fr] lg:gap-14 lg:py-20">
-          <div className="min-w-0 rise-in">
-            <p className="eyebrow">
-              <span className="h-1.5 w-1.5 rounded-full bg-ink" aria-hidden="true" />
-              Package-first backend registry
-            </p>
+      <section className="border-b border-rule">
+        <div className="page-shell grid items-start gap-10 py-10 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)] lg:gap-14 lg:py-16">
+          <div className="min-w-0">
+            <p className="font-mono text-sm text-muted">Package-first backend registry for Node</p>
 
-            <h1 className="mt-5 max-w-[14ch] font-display text-[clamp(2.6rem,7.4vw,5.6rem)] font-bold leading-[0.93] tracking-[-0.05em] sm:max-w-[13ch]">
-              Backend plumbing you can <span className="hero-mark">install or generate.</span>
+            <h1 className="display-1 mt-5 max-w-[12ch]">
+              Backend plumbing you can install or generate.
             </h1>
 
-            <p className="mt-6 max-w-lg text-[16px] leading-relaxed text-muted md:text-[17px]">
+            <p className="mt-6 max-w-lg text-base leading-relaxed text-muted md:text-[17px]">
               Plughub is an open-source, package-first registry of backend capabilities for Node.
               Install the canonical runtime and provider packages and import them in-process, or use
               the optional backkit CLI to generate thin project glue. Contracts stay open and
               providers stay replaceable.
             </p>
 
-            <div className="mt-8 w-full max-w-xl space-y-4">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-                  Packages · primary
-                </p>
-                <CopyCommand
-                  command="npm install @plughub_/email @plughub_/provider-email-resend"
-                  className="mt-1.5 w-full"
-                />
-              </div>
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-                  Optional Backkit glue · in-process default
-                </p>
-                <CopyCommand
-                  command="npx @plughub_/backkit add email --provider resend"
-                  tone="light"
-                  className="mt-1.5 w-full"
-                />
-              </div>
-              <Link
-                to="/docs/quickstart"
-                className="group inline-flex w-full items-center justify-center gap-2 rounded-lg border border-ink bg-ink px-5 py-3 text-[13.5px] font-semibold text-paper transition-colors hover:bg-paper hover:text-ink sm:w-auto"
-              >
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link to="/docs/quickstart" className={buttonClass({ variant: 'primary' })}>
                 Read the quickstart
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link to="/registry" className={buttonClass({ variant: 'secondary' })}>
+                Browse the registry
               </Link>
             </div>
 
-            <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-rule pt-5 sm:flex sm:flex-wrap sm:items-baseline sm:gap-x-8 sm:gap-y-3">
+            <dl className="mt-9 flex flex-wrap gap-x-8 gap-y-4 border-t border-rule pt-5">
               {[
                 { value: String(capabilityCount), label: 'capabilities' },
                 { value: String(providerCount), label: 'providers' },
                 { value: 'Apache-2.0', label: 'license' },
                 { value: 'Optional', label: 'Backkit glue' },
               ].map((fact) => (
-                <div
-                  key={fact.label}
-                  className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2"
-                >
-                  <dt className="font-display text-lg font-semibold tracking-tight">
+                <div key={fact.label} className="flex flex-col">
+                  <dt className="order-2 font-mono text-xs text-muted">{fact.label}</dt>
+                  <dd className="order-1 font-display text-xl font-semibold tracking-[-0.01em]">
                     {fact.value}
-                  </dt>
-                  <dd className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-                    {fact.label}
                   </dd>
                 </div>
               ))}
             </dl>
           </div>
 
-          <div className="relative min-w-0 rise-in-late">
-            <div
-              aria-hidden="true"
-              className="absolute -inset-3 -z-10 rounded-2xl border border-rule bg-paper-2/60"
-            />
-            <div className="min-w-0 max-w-full overflow-hidden rounded-xl border border-ink/80 bg-[#10130f] shadow-[0_24px_60px_-30px_rgba(16,19,15,0.6)]">
-              <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-                <div className="flex min-w-0 items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-white/60">
-                  <span className="flex shrink-0 gap-1.5" aria-hidden="true">
-                    <span className="h-2 w-2 rounded-full bg-white/15" />
-                    <span className="h-2 w-2 rounded-full bg-white/15" />
-                    <span className="h-2 w-2 rounded-full bg-accent/70" />
-                  </span>
-                  <span className="truncate">backkit — list</span>
-                </div>
-                <span className="shrink-0 rounded border border-accent/25 bg-accent/10 px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-accent">
-                  real output
-                </span>
-              </div>
-              <div className="px-3 py-4 sm:px-5 sm:py-5">
-                <p className="font-mono text-[12.5px] text-white/60">
-                  <span className="text-accent">$</span> npx @plughub_/backkit list
-                </p>
-                <div className="relative mt-3 min-w-0">
-                  <section
-                    aria-label="backkit list output"
-                    tabIndex={0}
-                    className="max-w-full overflow-x-auto overscroll-x-contain"
-                  >
-                    <pre className="font-mono text-[10.5px] leading-5 text-[#e8eadf] sm:text-[12px] sm:leading-6">
-                      {LIST_OUTPUT}
-                    </pre>
-                  </section>
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 right-0 w-9 bg-gradient-to-l from-[#10130f] via-[#10130f]/80 to-transparent sm:hidden"
-                  />
-                </div>
-                <p className="mt-2 font-mono text-[9.5px] uppercase tracking-[0.12em] text-white/50 sm:hidden">
-                  Swipe to see all columns
-                </p>
-              </div>
-              <div className="border-t border-white/10 px-3 py-4 sm:px-5">
-                <p className="font-mono text-[11px] leading-relaxed text-white/55">
-                  Packages are the runtime: email providers depend on{' '}
-                  <span className="text-white/70">@plughub_/email</span>, and{' '}
-                  <span className="text-white/70">@plughub_/email-hono</span> is optional app-owned
-                  HTTP. Backkit is optional glue; Storage S3 keeps its legacy source-copy scaffold.
-                  Registry data is read when this site builds.
-                </p>
-              </div>
-            </div>
+          <div className="min-w-0">
+            <RegistryConsole />
           </div>
         </div>
 
-        <div className="border-t border-rule bg-paper-2/60">
-          <div className="page-shell flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:gap-6">
-            <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-              Contract surface
-            </span>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[11.5px] text-ink/70">
+        <div className="border-t border-rule bg-paper-2">
+          <div className="page-shell flex flex-col gap-2 py-4 md:flex-row md:items-center md:gap-6">
+            <p className="shrink-0 font-mono text-xs text-muted">Contract exports</p>
+            <ul className="flex flex-wrap gap-x-5 gap-y-1.5 font-mono text-sm text-ink">
               {CONTRACT_SURFACE.map((item) => (
-                <span key={item} className="inline-flex items-center gap-1.5">
-                  <span className="h-1 w-1 rounded-full bg-ink/30" aria-hidden="true" />
-                  {item}
-                </span>
+                <li key={item}>{item}</li>
               ))}
-            </div>
-            <span className="sm:ml-auto font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-              Exports declared in capability manifests
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <section className="border-b border-rule">
-        <div className="page-shell grid gap-10 py-16 md:py-24 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
-          <div>
-            <p className="eyebrow">
-              <span className="h-1.5 w-1.5 rounded-full bg-ink" aria-hidden="true" />
-              Why it exists
-            </p>
-            <h2 className="mt-4 max-w-md font-display text-4xl font-bold leading-[1.02] tracking-[-0.035em] md:text-5xl">
-              A registry, not another platform.
-            </h2>
-            <div className="mt-8 rounded-lg border border-rule bg-paper-2 p-5">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-                What Plughub is not
-              </p>
-              <ul className="mt-3 space-y-2 text-[13.5px] text-ink/85">
-                {[
-                  'Not a hosted backend or a database.',
-                  'Not a framework you build inside of.',
-                  'Not a hosted runtime in your request path.',
-                  'Not a promise that experimental contracts are frozen.',
-                ].map((item) => (
-                  <li key={item} className="flex gap-2.5">
-                    <span className="mt-[0.45rem] h-1 w-1 shrink-0 rounded-full bg-ink/50" />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          <div className="space-y-5 text-[15.5px] leading-[1.75] text-muted">
-            <p>
-              Most backend tools ask you to move your data path onto their runtime. Plughub does the
-              opposite. It publishes packages and contracts you own in your own process: install the
-              canonical runtime and a provider package, or use the optional backkit CLI to generate
-              thin project glue that depends on those packages.
-            </p>
-            <p>
-              Email is package-first. <code className="inline-code">@plughub_/email</code> owns the
-              shared schemas, errors, bounded status store, service API, and provider-authoring API.
-              Resend and SMTP provider packages depend on it and own only their configuration and
-              transport. Optional HTTP routes live in{' '}
-              <code className="inline-code">@plughub_/email-hono</code>; Storage talks to any
-              S3-compatible endpoint, including MinIO and Cloudflare R2, through its provider
-              package or legacy source-copy scaffold.
-            </p>
-            <p>
-              The trade-off is honest. Everything in the registry is currently{' '}
-              <strong className="font-semibold text-ink">experimental</strong>. Package versions are
-              independent and provider packages declare explicit compatible canonical ranges.
-              Backkit email glue is thin and optional: update its package dependencies, or
-              regenerate with <code className="inline-code">--force</code> after a backup. Legacy
-              copied-source projects are frozen snapshots with a documented migration path.
-            </p>
+            </ul>
             <Link
-              to="/docs/concepts"
-              className="group inline-flex items-center gap-2 border-b border-ink/25 pb-1 font-mono text-[11px] uppercase tracking-[0.13em] text-ink transition-colors hover:border-ink"
+              to="/registry"
+              className="inline-flex min-h-9 items-center gap-1.5 font-mono text-xs text-muted underline-offset-4 transition-colors hover:text-ink hover:underline md:ml-auto"
             >
-              Read the concepts
-              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+              Declared in capability manifests
             </Link>
           </div>
         </div>
       </section>
 
-      <section id="how" className="border-b border-rule bg-paper-2/40">
-        <div className="page-shell py-16 md:py-24">
-          <SectionHeading
-            eyebrow="How it works"
-            title="Install the packages. Generate optional glue."
-            body="Packages own the runtime. Backkit is an optional installer and glue generator that writes thin, project-owned files depending on those packages."
-          />
+      <section id="how" className="border-b border-rule">
+        <div className="page-shell py-16 md:py-20">
+          <div className="max-w-2xl">
+            <h2 className="display-2">Packages own the runtime. Backkit is optional glue.</h2>
+            <p className="mt-4 text-base leading-relaxed text-muted">
+              Install the canonical runtime and provider packages and import them in-process. When
+              you want project files checked in, the optional Backkit CLI generates thin glue that
+              depends on those packages.
+            </p>
+          </div>
 
-          <div className="mt-12 grid gap-5 lg:grid-cols-2">
-            <article className="flex min-w-0 flex-col rounded-xl border border-rule bg-paper p-5 sm:p-6 md:p-7">
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
-                  01 · Packages
+          <div className="sheet mt-10 grid overflow-hidden rounded-[6px] lg:grid-cols-2">
+            <article className="flex min-w-0 flex-col p-5 sm:p-7">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-rule bg-paper text-ink">
+                  <Package className="h-4 w-4" aria-hidden="true" />
                 </span>
-                <Package className="h-4 w-4 shrink-0 text-muted" />
+                <div>
+                  <h3 className="display-3">Packages</h3>
+                  <p className="font-mono text-xs text-muted">npm package · in-process primary</p>
+                </div>
               </div>
-              <h3 className="mt-5 break-words font-display text-[26px] font-semibold tracking-[-0.02em]">
-                Install the runtime and provider packages.
-              </h3>
-              <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
-                Install <code className="inline-code">@plughub_/email</code> with a provider such as{' '}
-                <code className="inline-code">@plughub_/provider-email-resend</code>, then import{' '}
-                <code className="inline-code">createEmailService</code> and{' '}
-                <code className="inline-code">loadConfig</code> in-process. Add optional{' '}
-                <code className="inline-code">@plughub_/email-hono</code> only when you need HTTP
-                routes; provider packages never start a server.
+              <p className="mt-4 text-[15px] leading-relaxed text-muted">
+                Email is package-first: <code className="inline-code">@plughub_/email</code> owns
+                shared schemas, errors, the bounded status store, and the service API; Resend and
+                SMTP provider packages own only their config and transport. Add optional{' '}
+                <code className="inline-code">@plughub_/email-hono</code> when you need HTTP routes
+                — provider packages never start a server.
               </p>
-              <CopyCommand
-                command="npm install @plughub_/email @plughub_/provider-email-resend"
-                tone="light"
-                size="sm"
-                className="mt-6"
-              />
-              <pre className="mt-3 min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-rule bg-paper-2 p-4 font-mono text-[11.5px] leading-5 text-ink/85">
-                {LIBRARY_SNIPPET}
-              </pre>
-              <p className="mt-4 flex-1 text-[12.5px] leading-relaxed text-muted">
-                Updates follow <code className="inline-code">package.json</code> and your lockfile.
-                Keep one compatible <code className="inline-code">@plughub_/email</code> copy so{' '}
-                <code className="inline-code">EmailError</code>, schemas, and types keep shared
-                identity.
-              </p>
+              <CopyCommand command={PACKAGE_COMMAND} tone="light" size="sm" className="mt-5" />
+              <FactList facts={PACKAGE_FACTS} />
+
+              <div className="mt-5 min-w-0 flex-1">
+                <p className="font-mono text-xs text-muted">What the import looks like</p>
+                <CodeBlock
+                  code={LIBRARY_SNIPPET}
+                  lang="ts"
+                  title="In-process package usage"
+                  className="mt-2"
+                />
+                <p className="mt-5 font-mono text-xs text-muted">Packages in the registry</p>
+                <ul className="mt-1.5 border-t border-rule font-mono text-sm text-ink/85">
+                  {REGISTRY_PACKAGES.map((packageName) => (
+                    <li key={packageName} className="break-all border-b border-rule py-2">
+                      {packageName}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
               <Link
                 to="/docs/quickstart"
-                className="group mt-5 inline-flex items-center gap-2 self-start border-b border-ink/25 pb-1 font-mono text-[11px] uppercase tracking-[0.13em] text-ink transition-colors hover:border-ink"
+                className="mt-5 inline-flex min-h-10 items-center gap-1.5 self-start text-sm font-medium text-ink underline decoration-rule-strong underline-offset-4 transition-colors hover:decoration-signal-deep"
               >
                 Package quickstart
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </article>
 
-            <article className="flex min-w-0 flex-col rounded-xl border border-rule bg-paper p-5 sm:p-6 md:p-7">
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
-                  02 · Optional Backkit glue
+            <article className="flex min-w-0 flex-col border-t border-rule p-5 sm:p-7 lg:border-l lg:border-t-0">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-rule bg-paper text-ink">
+                  <Terminal className="h-4 w-4" aria-hidden="true" />
                 </span>
-                <Terminal className="h-4 w-4 shrink-0 text-muted" />
+                <div>
+                  <h3 className="display-3">Optional Backkit glue</h3>
+                  <p className="font-mono text-xs text-muted">backkit CLI · thin project files</p>
+                </div>
               </div>
-              <h3 className="mt-5 break-words font-display text-[26px] font-semibold tracking-[-0.02em]">
-                Generate a thin project when you want files.
-              </h3>
-              <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
+              <p className="mt-4 text-[15px] leading-relaxed text-muted">
                 <code className="inline-code">backkit add email</code> writes project-owned glue in{' '}
                 <code className="inline-code">./backend/email/</code> that depends on the packages.
                 It defaults to in-process; <code className="inline-code">--http</code> explicitly
                 adds an app-owned HTTP bootstrap with loopback defaults, request guardrails, and
-                security warnings.
+                warnings.
               </p>
-              <CopyCommand
-                command="npx @plughub_/backkit add email --provider resend"
-                tone="light"
-                size="sm"
-                className="mt-6"
-              />
-              <p className="mt-4 flex-1 text-[12.5px] leading-relaxed text-muted">
-                <code className="inline-code">--force</code> backs up the existing directory to a
-                sibling timestamped backup first; <code className="inline-code">.env</code> is
-                preserved for the same provider or saved as{' '}
-                <code className="inline-code">.env.bak</code> (mode 0600) on a provider switch. No
-                runtime source is copied, and missing package metadata fails clearly instead of
-                falling back to a source copy.
-              </p>
+              <div className="mt-5 space-y-2.5">
+                <CopyCommand command={GLUE_COMMAND} tone="light" size="sm" />
+                <div>
+                  <p className="mb-1 font-mono text-xs text-muted">
+                    Explicit HTTP opt-in · app-owned server
+                  </p>
+                  <CopyCommand command={HTTP_GLUE_COMMAND} tone="light" size="sm" />
+                </div>
+              </div>
+              <FactList facts={GLUE_FACTS} />
+
+              <div className="mt-5 min-w-0 flex-1">
+                <p className="font-mono text-xs text-muted">What lands in your repo</p>
+                <ScrollRegion
+                  label="Backkit glue file tree"
+                  className="code-scroll mt-2 rounded-[4px] border border-rule bg-paper"
+                >
+                  <pre className="p-4 font-mono text-xs leading-5 text-ink">{TREE}</pre>
+                </ScrollRegion>
+              </div>
+
               <Link
                 to="/docs/cli"
-                className="group mt-5 inline-flex items-center gap-2 self-start border-b border-ink/25 pb-1 font-mono text-[11px] uppercase tracking-[0.13em] text-ink transition-colors hover:border-ink"
+                className="mt-5 inline-flex min-h-10 items-center gap-1.5 self-start text-sm font-medium text-ink underline decoration-rule-strong underline-offset-4 transition-colors hover:decoration-signal-deep"
               >
                 CLI reference
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </article>
           </div>
 
-          <div className="mt-6 grid gap-6 rounded-xl border border-rule bg-paper p-6 md:grid-cols-[0.85fr_1.15fr] md:p-8">
-            <div className="min-w-0">
-              <p className="eyebrow">
-                <Package className="h-3 w-3" aria-hidden="true" />
-                Generated glue
-              </p>
-              <h3 className="mt-3 font-display text-2xl font-semibold tracking-[-0.02em]">
-                Glue, not a copied runtime.
-              </h3>
-              <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
-                Email generation writes a private local{' '}
-                <code className="inline-code">package.json</code> depending only on{' '}
-                <code className="inline-code">@plughub_/email</code> and the selected provider, thin{' '}
-                <code className="inline-code">src/email.ts</code> glue, config/tests, and a{' '}
-                <code className="inline-code">backkit.json</code> metadata record.{' '}
-                <code className="inline-code">--http</code> adds{' '}
-                <code className="inline-code">src/app.ts</code>,{' '}
-                <code className="inline-code">src/main.ts</code>, Hono dependencies, and{' '}
-                <code className="inline-code">dev</code>/<code className="inline-code">start</code>{' '}
-                scripts. <code className="inline-code">--force</code> backs up the existing
-                directory first. Storage S3 still uses its legacy source-copy scaffold (in-process
-                only).
-              </p>
+          <div className="mt-5 max-w-3xl space-y-2.5 text-sm leading-relaxed text-muted">
+            <p>
+              Everything in the registry is{' '}
+              <strong className="font-medium text-ink">experimental</strong>. Package versions are
+              independent and provider packages declare explicit compatible canonical ranges; check
+              npm for published versions. Legacy copied-source projects are frozen snapshots with a{' '}
               <Link
-                to="/docs/cli"
-                className="group mt-5 inline-flex items-center gap-2 border-b border-ink/25 pb-1 font-mono text-[11px] uppercase tracking-[0.13em] text-ink transition-colors hover:border-ink"
+                to="/docs/email-packages-migration"
+                className="font-medium text-ink underline decoration-rule-strong underline-offset-4 hover:decoration-signal-deep"
               >
-                CLI reference
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+                documented migration path
               </Link>
-            </div>
-            <pre className="min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-rule bg-paper-2 p-5 font-mono text-[12.5px] leading-6 text-ink/85">
-              {TREE}
-            </pre>
-          </div>
-        </div>
-      </section>
-
-      <section id="registry" className="border-b border-rule">
-        <div className="page-shell py-16 md:py-24">
-          <SectionHeading
-            eyebrow="The registry"
-            title="One registry, package-first with optional glue."
-            body="These cards come from the same manifests the CLI and packages use. Email is package-first with optional Backkit glue; Storage S3 offers a package and a legacy source-copy scaffold."
-            action={{ label: 'Browse the registry', to: '/registry' }}
-          />
-
-          <div className="mt-12 grid gap-5 md:grid-cols-2">
-            {capabilityEntries.map((capability, index) => {
-              const firstProvider = capability.providers[0]
-              const isEmail = capability.manifest.id === 'email'
-              const command = installCommand(
-                capability.manifest.id,
-                capability.providers.length > 1 ? firstProvider?.id : undefined,
-              )
-
-              return (
-                <article
-                  key={capability.manifest.id}
-                  className="group flex min-w-0 flex-col rounded-xl border border-rule bg-paper transition-colors hover:border-rule-strong"
-                >
-                  <div className="flex flex-col gap-3 border-b border-rule px-5 py-5 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:px-6">
-                    <div className="min-w-0">
-                      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-                        {String(index + 1).padStart(2, '0')} · capability
-                      </p>
-                      <h3 className="mt-2 break-words font-display text-2xl font-bold tracking-[-0.03em] sm:text-3xl">
-                        <Link to={`/registry#capability-${capability.manifest.id}`}>
-                          {capability.manifest.name}
-                        </Link>
-                      </h3>
-                      <p className="mt-1 font-mono text-[11px] text-muted">
-                        {capability.manifest.id} · v{capability.manifest.version}
-                      </p>
-                    </div>
-                    <StatusBadge
-                      status={capability.manifest.status}
-                      className="shrink-0 self-start"
-                    />
-                  </div>
-
-                  <div className="flex flex-1 flex-col px-5 py-5 sm:px-6">
-                    <p className="break-words text-[14px] leading-relaxed text-muted">
-                      {capability.manifest.description}
-                    </p>
-
-                    <div className="mt-5 flex flex-wrap gap-2">
-                      {capability.providers.map((provider) => (
-                        <span
-                          key={provider.id}
-                          className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-full border border-rule bg-paper-2 px-2.5 py-1 text-[12px]"
-                        >
-                          <span className="font-medium">{provider.name}</span>
-                          <span className="min-w-0 font-mono text-[9.5px] uppercase tracking-[0.1em] text-muted">
-                            {providerMode(provider)}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="mt-auto space-y-3 pt-6">
-                      <div>
-                        <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted">
-                          Packages · npm install
-                        </p>
-                        <div className="mt-1.5 space-y-1.5">
-                          {capability.providers.map((provider) => (
-                            <CopyCommand
-                              key={provider.id}
-                              command={libraryInstallCommand(capability.manifest.id, provider.id)}
-                              tone="light"
-                              size="sm"
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted">
-                          {isEmail
-                            ? 'Optional Backkit glue · in-process default'
-                            : 'Legacy Backkit scaffold · source copy'}
-                        </p>
-                        <CopyCommand command={command} tone="light" size="sm" className="mt-1.5" />
-                      </div>
-                      {isEmail && firstProvider && (
-                        <div>
-                          <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted">
-                            Optional HTTP opt-in · app-owned server
-                          </p>
-                          <CopyCommand
-                            command={`npx @plughub_/backkit add email --provider ${firstProvider.id} --http`}
-                            tone="light"
-                            size="sm"
-                            className="mt-1.5"
-                          />
-                        </div>
-                      )}
-                      <p className="break-words font-mono text-[10px] uppercase tracking-[0.1em] text-muted">
-                        {capability.providers.length > 1
-                          ? `${capability.providers.length} providers · pass --provider to choose one`
-                          : 'One provider · package install or legacy source-copy scaffold'}
-                      </p>
-                    </div>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-
-          <div className="mt-6 flex flex-col gap-3 border-t border-rule pt-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="max-w-2xl text-[12.5px] leading-relaxed text-muted">
-              <Check className="mr-1.5 inline h-3.5 w-3.5 text-ink" />
+              .
+            </p>
+            <p>
               Email packages never start an HTTP server. Optional{' '}
               <code className="inline-code">@plughub_/email-hono</code> exports{' '}
-              <code className="inline-code">createEmailApp(service)</code> and adds no auth, rate
-              limit, body cap, or TLS — SEC-02 remains open. Backkit{' '}
+              <code className="inline-code">createEmailApp(service)</code> and adds no
+              authentication, authorization, rate limiting, body-size limit, or TLS —{' '}
+              <strong className="font-medium text-ink">SEC-02 remains open</strong>. Backkit{' '}
               <code className="inline-code">--http</code> adds baseline loopback-first guardrails
-              and warnings, not full hardening. Storage is in-process only.
+              and warnings, not full hardening.{' '}
+              <Link
+                to="/docs/concepts"
+                className="font-medium text-ink underline decoration-rule-strong underline-offset-4 hover:decoration-signal-deep"
+              >
+                Read the concepts
+              </Link>
+              .
             </p>
-            <a
-              href={NPM_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink"
-            >
-              @plughub_/backkit on npm <ArrowUpRight className="h-3 w-3" />
-            </a>
           </div>
         </div>
       </section>
 
-      <section className="border-b border-rule bg-paper-2/40">
-        <div className="page-shell py-16 md:py-24">
-          <SectionHeading
-            eyebrow="Swapping providers"
-            title="The seam is the contract. Be precise about the cost."
-            body="Packages share canonical contract shapes. An app-owned HTTP service keeps caller code untouched across swaps; an in-process import also carries the provider's config type. Optional Backkit glue is generated from the same registry metadata."
-          />
+      <section id="swap" className="border-b border-rule bg-paper-2/50">
+        <div className="page-shell py-16 md:py-20">
+          <div className="max-w-2xl">
+            <h2 className="display-2">The seam is the contract. Know what a swap costs.</h2>
+            <p className="mt-4 text-base leading-relaxed text-muted">
+              Packages share canonical contract shapes. An app-owned HTTP service keeps caller code
+              untouched across swaps; an in-process import also carries the provider's config type.
+              Optional Backkit glue is generated from the same registry metadata.
+            </p>
+          </div>
 
           <div className="mt-10">
             <SwapDemo />
           </div>
 
-          <div className="mt-6 grid gap-4 md:grid-cols-3">
-            {[
-              {
-                icon: Server,
-                title: 'Optional Hono HTTP adapter',
-                body: '@plughub_/email-hono exports createEmailApp(service), a service-only Hono app with POST /emails, GET /emails/:id, and GET /health. It does not listen or add auth, rate limits, body limits, or TLS — SEC-02 remains open.',
-              },
-              {
-                icon: Terminal,
-                title: 'Backkit glue is optional',
-                body: 'backkit add email defaults to in-process package glue with no copied runtime. --http explicitly adds an app-owned bootstrap with loopback default, body cap, timeout, concurrency bound, graceful shutdown, and warnings.',
-              },
-              {
-                icon: Boxes,
-                title: 'Storage stays legacy',
-                body: '@plughub_/provider-storage-s3 and the legacy source-copy Backkit scaffold both run in-process against S3-compatible endpoints. No HTTP server exists yet, and Storage migration is a separate follow-up.',
-              },
-            ].map((item) => (
-              <div key={item.title} className="rounded-lg border border-rule bg-paper p-5">
-                <item.icon className="h-4 w-4 text-muted" />
-                <h3 className="mt-4 text-[15px] font-semibold">{item.title}</h3>
-                <p className="mt-2 text-[13px] leading-relaxed text-muted">{item.body}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="border-b border-rule">
-        <div className="page-shell py-16 md:py-24">
-          <SectionHeading
-            eyebrow="Documentation"
-            title="Answers for the next question, not just the first one."
-            body={`${docs.length} pages, kept in the repository as plain Markdown. Every page has a copy-as-Markdown button for pasting into an agent or an editor.`}
-            action={{ label: 'All documentation', to: '/docs' }}
-          />
-
-          <div className="mt-10 grid gap-px overflow-hidden rounded-xl border border-rule bg-rule sm:grid-cols-2 lg:grid-cols-4">
-            {docs.slice(0, 4).map((doc, index) => (
-              <Link
-                key={doc.slug}
-                to={`/docs/${doc.slug}`}
-                className="group flex flex-col bg-paper p-5 transition-colors hover:bg-paper-2"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <ArrowUpRight className="h-4 w-4 text-muted transition-colors group-hover:text-ink" />
-                </div>
-                <h3 className="mt-5 font-display text-xl font-semibold tracking-[-0.02em]">
-                  {doc.title}
-                </h3>
-                <p className="mt-2 text-[12.5px] leading-relaxed text-muted">{doc.description}</p>
-              </Link>
-            ))}
-          </div>
-
-          <div className="mt-5 grid gap-5 rounded-xl border border-ink bg-ink p-6 text-paper md:grid-cols-[1fr_auto] md:items-center md:p-7">
+          <dl className="mt-8 grid gap-6 border-t border-rule pt-6 sm:grid-cols-3">
             <div>
-              <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
-                <BookOpen className="h-3.5 w-3.5" /> For humans and agents
-              </p>
-              <h3 className="mt-2 font-display text-2xl font-semibold tracking-[-0.02em]">
-                Plain Markdown under the interface.
-              </h3>
-              <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-paper/60">
-                The docs live in <code className="font-mono text-paper/85">docs/</code> on GitHub.
-                The site adds routing and a table of contents; it does not rewrite the source. Point
-                an agent at <code className="font-mono text-paper/85">/llms.txt</code> for the map.
-              </p>
+              <dt className="font-medium text-ink">Optional Hono HTTP adapter</dt>
+              <dd className="mt-1.5 text-sm leading-relaxed text-muted">
+                @plughub_/email-hono exports createEmailApp(service), a service-only Hono app with
+                POST /emails, GET /emails/:id, and GET /health. It does not listen or add
+                authentication, rate limits, body limits, or TLS — SEC-02 remains open.
+              </dd>
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row md:flex-col">
-              <a
-                href="/llms.txt"
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-accent px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.12em] text-ink transition-colors hover:bg-paper"
-              >
-                Open llms.txt <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-              <a
-                href={`${GITHUB_URL}/tree/main/docs`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-md border border-white/20 px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.12em] text-paper transition-colors hover:border-accent hover:text-accent"
-              >
-                Docs on GitHub <ArrowUpRight className="h-3.5 w-3.5" />
-              </a>
+            <div>
+              <dt className="font-medium text-ink">Backkit glue is optional</dt>
+              <dd className="mt-1.5 text-sm leading-relaxed text-muted">
+                backkit add email defaults to in-process package glue with no copied runtime. --http
+                explicitly adds an app-owned bootstrap with loopback default, body cap, timeout,
+                concurrency bound, graceful shutdown, and warnings.
+              </dd>
             </div>
-          </div>
+            <div>
+              <dt className="font-medium text-ink">Storage stays legacy</dt>
+              <dd className="mt-1.5 text-sm leading-relaxed text-muted">
+                @plughub_/provider-storage-s3 and the legacy source-copy Backkit scaffold both run
+                in-process against S3-compatible endpoints. No HTTP server exists yet, and Storage
+                migration is a separate follow-up.
+              </dd>
+            </div>
+          </dl>
         </div>
       </section>
 
-      <section className="border-b border-rule bg-paper-2/40">
-        <div className="page-shell py-16 md:py-24">
-          <SectionHeading
-            eyebrow="Community"
-            title="Built in the open, with the boring parts documented."
-            body="No Discord server to keep up with. Questions, bugs, proposals, and fixes live in the repository where the code does."
-            action={{ label: 'Community guide', to: '/docs/community' }}
-          />
-
-          <div className="mt-10 grid gap-px overflow-hidden rounded-xl border border-rule bg-rule sm:grid-cols-2">
-            {COMMUNITY_LINKS.map((item) => (
-              <a
-                key={item.title}
-                href={item.href}
-                target="_blank"
-                rel="noreferrer"
-                className="group flex flex-col bg-paper p-6 transition-colors hover:bg-paper-2"
-              >
-                <div className="flex items-center justify-between">
-                  <item.icon className="h-4 w-4 text-muted" />
-                  <ArrowUpRight className="h-4 w-4 text-muted transition-colors group-hover:text-ink" />
-                </div>
-                <h3 className="mt-4 font-display text-xl font-semibold tracking-[-0.02em]">
-                  {item.title}
-                </h3>
-                <p className="mt-2 flex-1 text-[13px] leading-relaxed text-muted">
-                  {item.description}
+      <section id="docs" className="border-b border-rule">
+        <div className="page-shell grid gap-12 py-16 md:py-20 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="display-2">Documentation</h2>
+                <p className="mt-3 text-base leading-relaxed text-muted">
+                  {docs.length} pages kept as plain Markdown in the repository.
                 </p>
-                <span className="mt-4 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink">
-                  {item.action}
-                  <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-                </span>
+              </div>
+              <Link
+                to="/docs"
+                className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-ink underline decoration-rule-strong underline-offset-4 hover:decoration-signal-deep"
+              >
+                All documentation
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+
+            <div className="mt-6 border-t border-rule">
+              {docs.map((doc) => (
+                <Link
+                  key={doc.slug}
+                  to={`/docs/${doc.slug}`}
+                  className="group grid gap-1 border-b border-rule py-3.5 transition-colors sm:grid-cols-[9.5rem_1fr_auto] sm:items-baseline sm:gap-4"
+                >
+                  <span className="text-[15px] font-medium text-ink transition-colors group-hover:text-signal-deep">
+                    {doc.title}
+                  </span>
+                  <span className="text-sm leading-relaxed text-muted">{doc.description}</span>
+                  <ArrowUpRight
+                    className="hidden h-4 w-4 text-muted transition-colors group-hover:text-ink sm:block"
+                    aria-hidden="true"
+                  />
+                </Link>
+              ))}
+            </div>
+
+            <div className="mt-8 flex flex-col gap-4 rounded-[6px] border border-rule bg-paper-2 p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="font-display text-lg font-semibold tracking-[-0.01em]">
+                  Plain Markdown under the interface.
+                </h3>
+                <p className="mt-1 max-w-md text-sm leading-relaxed text-muted">
+                  Every page copies as Markdown. Point an agent at{' '}
+                  <code className="inline-code">/llms.txt</code> for package-first guidance,
+                  optional Backkit behavior, and SEC-02 caveats.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <a href="/llms.txt" className={buttonClass({ variant: 'secondary', size: 'sm' })}>
+                  Open llms.txt
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+                <a
+                  href={`${GITHUB_URL}/tree/main/docs`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={buttonClass({ variant: 'secondary', size: 'sm' })}
+                >
+                  Docs on GitHub
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div className="min-w-0">
+            <h2 className="display-2">Community</h2>
+            <p className="mt-3 text-base leading-relaxed text-muted">
+              No chat server to keep up with. Questions, bugs, proposals, and fixes live in the
+              repository where the code does.
+            </p>
+
+            <div className="mt-6 border-t border-rule">
+              {COMMUNITY_LINKS.map((item) => (
+                <a
+                  key={item.title}
+                  href={item.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group flex gap-3 border-b border-rule py-4"
+                >
+                  <item.icon
+                    className="mt-1 h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-signal-deep"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="font-medium text-ink transition-colors group-hover:text-signal-deep">
+                        {item.title}
+                      </span>
+                      <ArrowUpRight
+                        className="h-4 w-4 shrink-0 text-muted transition-colors group-hover:text-ink"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span className="mt-0.5 block text-sm leading-relaxed text-muted">
+                      {item.description}
+                    </span>
+                  </span>
+                </a>
+              ))}
+            </div>
+
+            <div className="mt-6 flex flex-wrap gap-x-5 gap-y-1">
+              <Link
+                to="/docs/community"
+                className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-ink underline decoration-rule-strong underline-offset-4 hover:decoration-signal-deep"
+              >
+                Community guide
+              </Link>
+              <a
+                href="https://www.npmjs.com/package/@plughub_/email"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-ink underline decoration-rule-strong underline-offset-4 hover:decoration-signal-deep"
+              >
+                @plughub_/email on npm
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
-            ))}
+              <a
+                href={NPM_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-ink underline decoration-rule-strong underline-offset-4 hover:decoration-signal-deep"
+              >
+                @plughub_/backkit on npm
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="relative overflow-hidden bg-ink text-paper">
-        <div aria-hidden="true" className="hero-canvas-dark absolute inset-0 opacity-70" />
-        <div className="page-shell relative grid gap-8 py-16 md:grid-cols-[1.2fr_0.8fr] md:items-end md:py-24">
-          <div>
-            <p className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
-              <Package className="h-3.5 w-3.5" /> {capabilityCount} capabilities · {providerCount}{' '}
-              providers
-            </p>
-            <h2 className="mt-4 max-w-2xl font-display text-4xl font-bold leading-[0.98] tracking-[-0.04em] md:text-6xl">
-              Ship the backend. Install the packages, or generate the glue.
+      <section className="surface-dark relative overflow-hidden bg-ink">
+        <div className="page-shell flex flex-col gap-8 py-14 md:flex-row md:items-end md:justify-between md:py-20">
+          <div className="max-w-2xl">
+            <h2 className="display-2 text-paper">
+              Start with the packages. Generate glue only if you want it.
             </h2>
-            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-paper/60">
-              Start with email or storage. Install the packages and import them in-process, or let
-              Backkit generate thin project glue when you want files. Email HTTP is optional and
-              app-owned; everything is experimental, and the docs say what that costs.
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-code-muted">
+              Pick email or storage in the registry console above. Install the canonical runtime and
+              a provider package, send a first message in-process, or opt into Backkit glue when you
+              want a project directory. Email HTTP is optional and app-owned; everything is
+              experimental and the docs say what that costs.
             </p>
           </div>
-          <div className="space-y-4">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-paper/50">
-                Packages · primary
-              </p>
-              <CopyCommand
-                command="npm install @plughub_/email @plughub_/provider-email-resend"
-                className="mt-1.5"
-              />
-            </div>
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-paper/50">
-                Optional Backkit glue
-              </p>
-              <CopyCommand command="npx @plughub_/backkit init" className="mt-1.5" />
-            </div>
-            <div className="flex flex-wrap gap-4 font-mono text-[10.5px] uppercase tracking-[0.12em]">
-              <Link
-                to="/docs/quickstart"
-                className="text-paper/65 transition-colors hover:text-accent"
-              >
-                Quickstart →
-              </Link>
-              <a
-                href={GITHUB_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="text-paper/65 transition-colors hover:text-accent"
-              >
-                GitHub →
-              </a>
-              <a
-                href={`${GITHUB_URL}/discussions`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-paper/65 transition-colors hover:text-accent"
-              >
-                Discussions →
-              </a>
-            </div>
+          <div className="flex shrink-0 flex-wrap gap-3">
+            <Link to="/docs/quickstart" className={buttonClass({ variant: 'signal' })}>
+              Read the quickstart
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonClass({ variant: 'outline-dark' })}
+            >
+              GitHub
+              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+            </a>
           </div>
         </div>
       </section>

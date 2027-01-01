@@ -1,17 +1,10 @@
 import { cn } from '../lib/cn'
-import { statusLabel } from '../lib/registry'
 import type { ManifestStatus } from '../lib/registry-types'
-
-const STATUS_STYLES: Record<ManifestStatus, string> = {
-  experimental: 'border-amber-300/60 bg-amber-100/70 text-amber-900',
-  beta: 'border-sky-300/60 bg-sky-100/70 text-sky-900',
-  stable: 'border-emerald-300/60 bg-emerald-100/70 text-emerald-900',
-}
 
 const DOT_STYLES: Record<ManifestStatus, string> = {
   experimental: 'bg-amber-500',
   beta: 'bg-sky-500',
-  stable: 'bg-emerald-500',
+  stable: 'bg-emerald-600',
 }
 
 export function StatusBadge({
@@ -23,30 +16,18 @@ export function StatusBadge({
   tone?: 'light' | 'dark'
   className?: string
 }) {
-  if (tone === 'dark') {
-    return (
-      <span
-        className={cn(
-          'inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-white/70',
-          className,
-        )}
-      >
-        <span className={cn('h-1.5 w-1.5 rounded-full', DOT_STYLES[status])} />
-        {statusLabel(status)}
-      </span>
-    )
-  }
-
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em]',
-        STATUS_STYLES[status],
+        'inline-flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1 font-mono text-xs leading-none',
+        tone === 'dark'
+          ? 'border-white/20 bg-ink-2 text-code-text'
+          : 'border-rule-strong/60 bg-paper-2 text-ink',
         className,
       )}
     >
-      <span className={cn('h-1.5 w-1.5 rounded-full', DOT_STYLES[status])} />
-      {statusLabel(status)}
+      <span className={cn('h-1.5 w-1.5 rounded-full', DOT_STYLES[status])} aria-hidden="true" />
+      {status.charAt(0).toUpperCase() + status.slice(1)}
     </span>
   )
 }

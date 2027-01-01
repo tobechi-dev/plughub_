@@ -1,14 +1,23 @@
-import { ArrowUpRight, Boxes, Check, FileCode, Lock, Package } from 'lucide-react'
+import { ArrowUpRight, Check, FileCode, Lock, Package } from 'lucide-react'
 import { CopyCommand } from '../components/CopyCommand'
 import { StatusBadge } from '../components/StatusBadge'
+import { buttonClass } from '../components/ui/Button'
+import { ScrollRegion } from '../components/ui/ScrollRegion'
 import { GITHUB_URL, usePageMeta } from '../lib/meta'
 import {
   capabilityEntries,
+  hasHttpIntegration,
   installCommand,
+  libraryFactoryName,
   libraryInstallCommand,
   providerCount,
 } from '../lib/registry'
-import type { CapabilityEntry, ConfigField, RegistryProvider } from '../lib/registry-types'
+import type {
+  CapabilityEntry,
+  ConfigField,
+  PackageRef,
+  RegistryProvider,
+} from '../lib/registry-types'
 import { Link } from '../lib/router'
 
 const INTEGRATION: Record<string, string> = {
@@ -19,6 +28,11 @@ const INTEGRATION: Record<string, string> = {
 const DESCRIPTION =
   'Browse the Plughub registry: package-first email through Resend or SMTP with an optional Hono HTTP adapter, and S3-compatible storage. Every entry is generated from the repository manifests.'
 
+const emailProviderId =
+  capabilityEntries.find((capability) => capability.manifest.id === 'email')?.providers[0]?.id ??
+  'resend'
+const INSTALL_EXAMPLE = libraryInstallCommand('email', emailProviderId)
+
 function githubContract(capabilityId: string, path: string): string {
   return `${GITHUB_URL}/blob/main/registry/${capabilityId}/${path.replace(/^\.\//, '')}`
 }
@@ -28,9 +42,9 @@ function formatFieldType(field: ConfigField): string {
   return field.type
 }
 
-function PackageRefPill({ name, range }: { name: string; range: string }) {
+function PackageRefPill({ name, range }: PackageRef) {
   return (
-    <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 rounded-full border border-rule bg-paper-2 px-2.5 py-1 font-mono text-[10.5px] text-ink/85">
+    <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 rounded-[3px] border border-rule bg-paper px-2 py-0.5 font-mono text-xs text-ink/85">
       <span className="break-all">{name}</span>
       <span className="text-muted">{range}</span>
     </span>
@@ -45,25 +59,30 @@ function ProviderCard({
   provider: RegistryProvider
 }) {
   const entries = Object.entries(provider.config ?? {})
+  const factory = libraryFactoryName(capability.manifest.id)
   const isEmail = capability.manifest.id === 'email'
+  const supportsHttp = hasHttpIntegration(capability.manifest.id)
+  const providerFlag = capability.providers.length > 1 ? provider.id : undefined
+  const headingId = `provider-${capability.manifest.id}-${provider.id}-title`
 
   return (
     <article
       id={`provider-${capability.manifest.id}-${provider.id}`}
-      className="min-w-0 scroll-mt-24 rounded-xl border border-rule bg-paper"
+      aria-labelledby={headingId}
+      className="min-w-0 scroll-mt-24 rounded-[6px] border border-rule bg-paper-2"
     >
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-rule px-5 py-5 md:px-6">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="break-words font-display text-2xl font-semibold tracking-[-0.02em]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h3 id={headingId} className="display-3">
               {provider.name}
             </h3>
             <StatusBadge status={provider.status} />
           </div>
-          <p className="mt-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-muted">
+          <p className="mt-1 font-mono text-xs text-muted">
             {capability.manifest.id}/{provider.id} · v{provider.version} · {provider.language}
           </p>
-          <p className="mt-3 max-w-2xl break-words text-[13.5px] leading-relaxed text-muted">
+          <p className="mt-3 max-w-2xl break-words text-sm leading-relaxed text-muted">
             {provider.description}
           </p>
           {provider.packages && (
@@ -83,58 +102,61 @@ function ProviderCard({
         </div>
         <div className="flex flex-wrap gap-2">
           {provider.selfHosted && (
-            <span className="rounded-full border border-rule bg-paper-2 px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.1em] text-muted">
+            <span className="rounded-[3px] border border-rule bg-paper px-2 py-0.5 font-mono text-xs text-muted">
               Self-hosted
             </span>
           )}
           {provider.managed && (
-            <span className="rounded-full border border-rule bg-paper-2 px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.1em] text-muted">
+            <span className="rounded-[3px] border border-rule bg-paper px-2 py-0.5 font-mono text-xs text-muted">
               Managed
             </span>
           )}
         </div>
       </div>
 
-      <div className="grid min-w-0 gap-6 px-5 py-5 md:px-6 lg:grid-cols-[1.25fr_1fr]">
+      <div className="grid min-w-0 gap-7 px-5 py-5 md:px-6 lg:grid-cols-[1.25fr_1fr]">
         <div className="min-w-0">
-          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-            Environment configuration
-          </p>
+          <p className="font-mono text-xs text-muted">Environment configuration</p>
           {entries.length === 0 ? (
-            <p className="mt-3 text-[13px] text-muted">No configuration fields are declared.</p>
+            <p className="mt-3 text-sm text-muted">No configuration fields are declared.</p>
           ) : (
-            <div className="mt-3 max-w-full min-w-0 overflow-x-auto overscroll-x-contain rounded-lg border border-rule">
-              <table className="w-full min-w-[420px] text-left text-[12.5px]">
-                <thead className="bg-paper-2">
-                  <tr className="border-b border-rule font-mono text-[9.5px] uppercase tracking-[0.1em] text-muted">
-                    <th className="px-3 py-2 font-medium">Variable</th>
-                    <th className="px-3 py-2 font-medium">Type</th>
-                    <th className="px-3 py-2 font-medium">Required</th>
+            <ScrollRegion
+              label={`${provider.name} environment variables`}
+              className="doc-table-wrap mt-3"
+            >
+              <table className="doc-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Variable</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Required</th>
                   </tr>
                 </thead>
                 <tbody>
                   {entries.map(([key, field]) => (
-                    <tr key={key} className="border-b border-rule/70 last:border-0">
-                      <td className="px-3 py-2.5 align-top">
-                        <span className="flex items-center gap-1.5 font-mono text-[11.5px] text-ink">
+                    <tr key={key}>
+                      <td>
+                        <span className="flex items-center gap-1.5 font-mono text-[13px] text-ink">
                           {key}
                           {field.secret && (
-                            <Lock className="h-3 w-3 text-muted" aria-label="Secret" />
+                            <Lock
+                              className="h-3.5 w-3.5 text-muted"
+                              role="img"
+                              aria-label="Secret"
+                            />
                           )}
                         </span>
                         {field.description && (
-                          <span className="mt-0.5 block text-[11.5px] leading-relaxed text-muted">
+                          <span className="mt-1 block text-xs leading-relaxed text-muted">
                             {field.description}
                           </span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 align-top font-mono text-[11px] text-muted">
-                        {formatFieldType(field)}
-                      </td>
-                      <td className="px-3 py-2.5 align-top text-[11.5px] text-muted">
+                      <td className="font-mono text-xs text-muted">{formatFieldType(field)}</td>
+                      <td className="text-xs text-muted">
                         {field.required === false ? 'Optional' : 'Required'}
                         {field.default !== undefined && (
-                          <span className="block font-mono text-[10.5px]">
+                          <span className="block font-mono text-xs">
                             default: {String(field.default)}
                           </span>
                         )}
@@ -143,11 +165,11 @@ function ProviderCard({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           )}
 
           {isEmail && (
-            <p className="mt-3 text-[12px] leading-relaxed text-muted">
+            <p className="mt-3 text-[13px] leading-relaxed text-muted">
               Email providers are library-first packages and never start an HTTP server. Only an
               optional Backkit <code className="inline-code">--http</code> scaffold (or your own
               server bootstrap) reads <code className="inline-code">HOST</code> (default{' '}
@@ -159,10 +181,11 @@ function ProviderCard({
             </p>
           )}
 
-          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 font-mono text-[10.5px] text-muted">
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-xs text-muted">
             {provider.deploy && (
               <span className="inline-flex items-center gap-1.5">
-                <Package className="h-3 w-3" /> deploy: {provider.deploy.type}
+                <Package className="h-3.5 w-3.5" aria-hidden="true" /> deploy:{' '}
+                {provider.deploy.type}
               </span>
             )}
             {provider.contractTest && (
@@ -170,84 +193,82 @@ function ProviderCard({
                 href={`${GITHUB_URL}/blob/main/registry/${capability.manifest.id}/providers/${provider.id}/${provider.contractTest.replace(/^\.\//, '')}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 transition-colors hover:text-ink"
+                className="inline-flex min-h-10 items-center gap-1.5 font-sans text-sm text-muted underline decoration-rule-strong underline-offset-4 transition-colors hover:text-ink hover:decoration-signal-deep"
               >
-                <FileCode className="h-3 w-3" /> contract test
-                <ArrowUpRight className="h-2.5 w-2.5" />
+                <FileCode className="h-3.5 w-3.5" aria-hidden="true" /> contract test
+                <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
               </a>
             )}
           </div>
 
           {provider.deploy?.notes && (
-            <p className="mt-3 break-words whitespace-pre-line rounded-lg border border-rule bg-paper-2 px-3.5 py-3 text-[12px] leading-relaxed text-muted">
+            <p className="mt-3 break-words whitespace-pre-line rounded-[4px] border border-rule bg-paper px-3.5 py-3 text-[13px] leading-relaxed text-muted">
               {provider.deploy.notes.trim()}
             </p>
           )}
         </div>
 
         <div className="min-w-0">
-          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-            Packages · npm install
-          </p>
+          <p className="font-mono text-xs text-muted">Packages · npm install</p>
           <CopyCommand
             command={libraryInstallCommand(capability.manifest.id, provider.id)}
             tone="light"
             size="sm"
-            className="mt-2"
+            className="mt-1.5"
           />
-          <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
+          <p className="mt-5 font-mono text-xs text-muted">
             {isEmail
               ? 'Optional Backkit glue · in-process default'
               : 'Legacy Backkit scaffold · source copy'}
           </p>
           <CopyCommand
-            command={installCommand(capability.manifest.id, provider.id)}
+            command={installCommand(capability.manifest.id, providerFlag)}
             tone="light"
             size="sm"
-            className="mt-2"
+            className="mt-1.5"
           />
-          {isEmail && (
+          {supportsHttp && (
             <>
-              <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
+              <p className="mt-5 font-mono text-xs text-muted">
                 Optional HTTP opt-in · app-owned server
               </p>
               <CopyCommand
-                command={`npx @plughub_/backkit add email --provider ${provider.id} --http`}
+                command={installCommand(capability.manifest.id, providerFlag, { http: true })}
                 tone="light"
                 size="sm"
-                className="mt-2"
+                className="mt-1.5"
               />
             </>
           )}
-          <ul className="mt-4 space-y-2 text-[12.5px] leading-relaxed text-muted">
-            <li className="flex gap-2">
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink" />
+          <ul className="mt-4 space-y-2.5 text-sm leading-relaxed text-muted">
+            <li className="flex gap-2.5">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-signal-deep" aria-hidden="true" />
               {provider.selfHosted
                 ? 'Can run against a local or self-managed service.'
                 : 'Uses the vendor’s managed HTTP API.'}
             </li>
-            <li className="flex gap-2">
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink" />
+            <li className="flex gap-2.5">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-signal-deep" aria-hidden="true" />
               {provider.envExample
                 ? isEmail
                   ? 'Ships a .env.example; Backkit generates .env.example and .env (mode 0600) for its glue.'
                   : 'Ships a .env.example, copied to .env by the legacy scaffold.'
                 : 'No .env.example ships; create .env yourself, or set the variables in your runtime.'}
             </li>
-            <li className="flex gap-2">
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink" />
+            <li className="flex gap-2.5">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-signal-deep" aria-hidden="true" />
               {isEmail
-                ? 'The npm provider package exports createEmailService and loadConfig and depends on @plughub_/email. It ships no HTTP server or copied runtime.'
-                : 'The npm package exports createStorageService and loadConfig in-process. The legacy Backkit scaffold copies the same provider source.'}
+                ? `The npm provider package exports ${factory ?? 'createEmailService'} and loadConfig and depends on @plughub_/email. It ships no HTTP server or copied runtime.`
+                : `The npm package exports ${factory ?? 'createStorageService'} and loadConfig in-process. The legacy Backkit scaffold copies the same provider source.`}
             </li>
-            <li className="flex gap-2">
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink" />
+            <li className="flex gap-2.5">
+              <Check className="mt-0.5 h-4 w-4 shrink-0 text-signal-deep" aria-hidden="true" />
               loadConfig() reads process.env and does not load .env automatically; load it with your
               runtime or pass a config object directly.
             </li>
           </ul>
           {isEmail && (
-            <p className="mt-4 rounded-lg border border-rule bg-paper-2 px-3.5 py-3 text-[12px] leading-relaxed text-muted">
+            <p className="mt-4 rounded-[4px] border border-rule bg-paper px-3.5 py-3 text-[13px] leading-relaxed text-muted">
               <strong className="font-semibold text-ink">SEC-02 remains open.</strong> The optional
               @plughub_/email-hono adapter adds no authentication, authorization, rate limiting,
               body-size limit, loopback default, or TLS. Backkit --http adds baseline loopback-first
@@ -261,50 +282,46 @@ function ProviderCard({
   )
 }
 
-function CapabilitySection({ capability, index }: { capability: CapabilityEntry; index: number }) {
+function CapabilitySection({ capability }: { capability: CapabilityEntry }) {
   const { manifest, providers } = capability
   const contracts = manifest.contracts ?? []
   const exports = manifest.exports ?? []
   const integration = INTEGRATION[manifest.id] ?? 'See the provider documentation'
   const packages = manifest.packages
+  const headingId = `capability-${manifest.id}-title`
 
   return (
     <section
       id={`capability-${manifest.id}`}
+      aria-labelledby={headingId}
       className="min-w-0 scroll-mt-24 border-t border-rule pt-12 first:border-t-0 first:pt-0"
     >
       <div className="grid min-w-0 gap-6 lg:grid-cols-[1fr_auto] lg:items-start">
         <div className="min-w-0">
-          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
-            {String(index + 1).padStart(2, '0')} · {manifest.id} · v{manifest.version}
+          <p className="font-mono text-xs text-muted">
+            {manifest.id} · v{manifest.version}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
-            <h2 className="break-words font-display text-4xl font-bold tracking-[-0.035em]">
+            <h2 id={headingId} className="display-2">
               {manifest.name}
             </h2>
             <StatusBadge status={manifest.status} />
           </div>
-          <p className="mt-3 max-w-2xl break-words text-[14.5px] leading-relaxed text-muted">
+          <p className="mt-3 max-w-2xl break-words text-[15px] leading-relaxed text-muted">
             {manifest.description}
           </p>
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-ink px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.1em] text-paper">
-              {integration}
-            </span>
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            <span className="text-ink">{integration}</span>
             {(manifest.tags ?? []).map((tag) => (
-              <span
-                key={tag}
-                className="rounded-full border border-rule px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.1em] text-muted"
-              >
-                {tag}
+              <span key={tag} className="font-mono text-xs text-muted">
+                #{tag}
               </span>
             ))}
           </div>
+
           {packages && (
-            <div className="mt-4">
-              <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted">
-                Package metadata · manifest ranges
-              </p>
+            <div className="mt-4 min-w-0">
+              <p className="font-mono text-xs text-muted">Package metadata · manifest ranges</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <PackageRefPill name={packages.canonical.name} range={packages.canonical.range} />
                 {(packages.integrations ?? []).map((integrationEntry) => (
@@ -316,7 +333,7 @@ function CapabilitySection({ capability, index }: { capability: CapabilityEntry;
                 ))}
               </div>
               {packages.integrations?.length ? (
-                <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+                <p className="mt-2 text-[13px] leading-relaxed text-muted">
                   Integrations:{' '}
                   {packages.integrations
                     .map(
@@ -332,13 +349,14 @@ function CapabilitySection({ capability, index }: { capability: CapabilityEntry;
                     : ''}
                 </p>
               ) : null}
-              <p className="mt-1 font-mono text-[9.5px] uppercase tracking-[0.1em] text-muted">
+              <p className="mt-1.5 font-mono text-xs text-muted">
                 Ranges are manifest metadata; check npm for published versions.
               </p>
             </div>
           )}
+
           {manifest.id === 'email' && (
-            <p className="mt-4 max-w-2xl rounded-lg border border-rule bg-paper-2 px-3.5 py-3 text-[12px] leading-relaxed text-muted">
+            <p className="mt-4 max-w-2xl rounded-[4px] border border-rule bg-paper-2 px-3.5 py-3 text-[13px] leading-relaxed text-muted">
               <strong className="font-semibold text-ink">Security note:</strong> importing email
               packages never starts a server. Optional @plughub_/email-hono exports only
               createEmailApp(service): Hono and adds no authentication, authorization, sender or
@@ -348,36 +366,37 @@ function CapabilitySection({ capability, index }: { capability: CapabilityEntry;
           )}
         </div>
 
-        <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:w-[420px] lg:max-w-full">
-          <div className="min-w-0 rounded-lg border border-rule bg-paper-2 p-4">
-            <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted">
-              Contracts
-            </p>
-            <ul className="mt-2 space-y-1.5">
-              {contracts.map((contract) => (
-                <li key={`${contract.type}-${contract.path}`}>
-                  <a
-                    href={githubContract(manifest.id, contract.path)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 font-mono text-[11px] text-ink transition-colors hover:text-muted"
-                  >
-                    {contract.type} <ArrowUpRight className="h-2.5 w-2.5" />
-                  </a>
-                </li>
-              ))}
-            </ul>
+        <dl className="grid min-w-0 gap-px overflow-hidden rounded-[6px] border border-rule bg-rule sm:grid-cols-2 lg:w-[420px] lg:max-w-full">
+          <div className="min-w-0 bg-paper-2 p-4">
+            <dt className="font-mono text-xs text-muted">Contracts</dt>
+            <dd className="mt-1.5">
+              <ul>
+                {contracts.map((contract) => (
+                  <li key={`${contract.type}-${contract.path}`}>
+                    <a
+                      href={githubContract(manifest.id, contract.path)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex min-h-10 items-center gap-1.5 font-mono text-sm text-ink underline decoration-rule-strong underline-offset-4 transition-colors hover:decoration-signal-deep"
+                    >
+                      {contract.type}
+                      <ArrowUpRight className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </dd>
           </div>
-          <div className="min-w-0 rounded-lg border border-rule bg-paper-2 p-4">
-            <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted">Exports</p>
-            <p className="mt-2 break-words font-mono text-[11px] leading-relaxed text-ink">
+          <div className="min-w-0 bg-paper-2 p-4">
+            <dt className="font-mono text-xs text-muted">Exports</dt>
+            <dd className="mt-2 break-words font-mono text-sm leading-relaxed text-ink">
               {exports.map((entry) => entry.name).join(', ')}
-            </p>
+            </dd>
           </div>
-        </div>
+        </dl>
       </div>
 
-      <div className="mt-8 grid min-w-0 gap-4">
+      <div className="mt-8 grid min-w-0 gap-5">
         {providers.map((provider) => (
           <ProviderCard key={provider.id} capability={capability} provider={provider} />
         ))}
@@ -393,12 +412,15 @@ export function RegistryPage() {
   return (
     <>
       <section className="border-b border-rule">
-        <div className="page-shell py-12 md:py-16">
+        <div className="page-shell py-10 md:py-14">
           <nav
             aria-label="Breadcrumb"
-            className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted"
+            className="flex flex-wrap items-center gap-1.5 text-sm text-muted"
           >
-            <Link to="/" className="transition-colors hover:text-ink">
+            <Link
+              to="/"
+              className="inline-flex min-h-9 items-center transition-colors hover:text-ink"
+            >
               Home
             </Link>
             <span aria-hidden="true">/</span>
@@ -407,14 +429,11 @@ export function RegistryPage() {
 
           <div className="mt-5 grid min-w-0 gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
             <div className="min-w-0">
-              <p className="eyebrow">
-                <span className="h-1.5 w-1.5 rounded-full bg-ink" aria-hidden="true" />
-                Registry
-              </p>
-              <h1 className="mt-4 max-w-2xl font-display text-4xl font-bold leading-[0.98] tracking-[-0.04em] md:text-6xl">
+              <p className="font-mono text-sm text-muted">Generated from registry/*.yaml</p>
+              <h1 className="display-2 mt-3 max-w-2xl">
                 The registry behind the packages and optional CLI.
               </h1>
-              <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-muted">
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-muted">
                 Every capability, provider, export, package range, and environment variable on this
                 page is generated from the repository manifests at build time. Email is
                 package-first with optional Backkit glue; Storage S3 offers a package and a legacy
@@ -422,41 +441,30 @@ export function RegistryPage() {
               </p>
             </div>
 
-            <div className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-xl border border-rule bg-rule sm:grid-cols-4 lg:grid-cols-2">
+            <dl className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-4 border-y border-rule py-4 sm:grid-cols-4 lg:grid-cols-2">
               {[
                 { label: 'Capabilities', value: String(capabilityEntries.length) },
                 { label: 'Providers', value: String(providerCount) },
                 { label: 'License', value: 'Apache-2.0' },
                 { label: 'Status', value: statuses.join(', ') || '—' },
               ].map((stat) => (
-                <div key={stat.label} className="min-w-0 bg-paper px-4 py-4">
-                  <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted">
-                    {stat.label}
-                  </p>
-                  <p className="mt-1 break-words font-display text-base font-semibold leading-tight tracking-[-0.01em] sm:text-lg">
+                <div key={stat.label} className="min-w-0">
+                  <dt className="font-mono text-xs text-muted">{stat.label}</dt>
+                  <dd className="mt-0.5 break-words font-display text-lg font-semibold leading-tight tracking-[-0.01em]">
                     {stat.value}
-                  </p>
+                  </dd>
                 </div>
               ))}
-            </div>
+            </dl>
           </div>
 
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
             <div className="min-w-0">
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-                Packages · install and import
-              </p>
-              <CopyCommand
-                command="npm install @plughub_/email @plughub_/provider-email-resend"
-                tone="light"
-                size="sm"
-                className="mt-1.5"
-              />
+              <p className="font-mono text-xs text-muted">Packages · install and import</p>
+              <CopyCommand command={INSTALL_EXAMPLE} tone="light" size="sm" className="mt-1.5" />
             </div>
             <div className="min-w-0">
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
-                Optional Backkit · list the registry
-              </p>
+              <p className="font-mono text-xs text-muted">Optional Backkit · list the registry</p>
               <CopyCommand
                 command="npx @plughub_/backkit list"
                 tone="light"
@@ -465,45 +473,45 @@ export function RegistryPage() {
               />
             </div>
           </div>
-          <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.11em] text-muted">
+          <p className="mt-4 text-sm text-muted">
             {statuses.includes('experimental')
               ? 'Experimental contracts can change between minor versions. Package versions track independently; check npm for published versions.'
               : 'Contracts are considered stable.'}
           </p>
 
-          <div className="mt-8 flex flex-wrap gap-2">
+          <nav
+            aria-label="Capabilities on this page"
+            className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-rule pt-3"
+          >
+            <span className="font-mono text-xs text-muted">Jump to</span>
             {capabilityEntries.map((entry) => (
               <a
                 key={entry.manifest.id}
                 href={`#capability-${entry.manifest.id}`}
-                className="inline-flex items-center gap-2 rounded-full border border-rule bg-paper-2 px-3 py-1.5 text-[12px] transition-colors hover:border-ink"
+                className="inline-flex min-h-10 items-center gap-2 text-sm text-ink underline decoration-rule-strong underline-offset-4 transition-colors hover:decoration-signal-deep"
               >
-                <Boxes className="h-3.5 w-3.5 text-muted" />
                 {entry.manifest.name}
-                <span className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-muted">
+                <span className="font-mono text-xs text-muted no-underline">
                   {entry.providers.length} {entry.providers.length === 1 ? 'provider' : 'providers'}
                 </span>
               </a>
             ))}
-          </div>
+          </nav>
         </div>
       </section>
 
       <div className="page-shell space-y-14 py-12 md:py-16">
-        {capabilityEntries.map((capability, index) => (
-          <CapabilitySection key={capability.manifest.id} capability={capability} index={index} />
+        {capabilityEntries.map((capability) => (
+          <CapabilitySection key={capability.manifest.id} capability={capability} />
         ))}
 
-        <section className="min-w-0 rounded-xl border border-ink bg-ink p-6 text-paper md:p-8">
+        <section className="surface-dark min-w-0 rounded-[6px] border border-white/12 bg-ink p-6 text-code-text md:p-8">
           <div className="grid min-w-0 gap-6 md:grid-cols-[1fr_auto] md:items-center">
             <div className="min-w-0">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
-                Missing a provider?
-              </p>
-              <h2 className="mt-2 break-words font-display text-2xl font-semibold tracking-[-0.02em]">
+              <h2 className="display-3 text-paper">
                 The registry grows through proposals, not press releases.
               </h2>
-              <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-paper/60">
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-code-muted">
                 Open a capability or provider proposal before writing a large implementation.
                 Package-first providers depend on the canonical runtime, keep a side-effect-free
                 entry point, and ship focused tests. Optional HTTP adapters live in separate
@@ -515,14 +523,12 @@ export function RegistryPage() {
                 href={`${GITHUB_URL}/issues/new/choose`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-md bg-accent px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.12em] text-ink transition-colors hover:bg-paper"
+                className={buttonClass({ variant: 'signal' })}
               >
-                Propose one <ArrowUpRight className="h-3.5 w-3.5" />
+                Propose one
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </a>
-              <Link
-                to="/docs/registry"
-                className="inline-flex items-center justify-center gap-2 rounded-md border border-white/20 px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.12em] text-paper transition-colors hover:border-accent hover:text-accent"
-              >
+              <Link to="/docs/registry" className={buttonClass({ variant: 'outline-dark' })}>
                 Registry guide
               </Link>
             </div>
