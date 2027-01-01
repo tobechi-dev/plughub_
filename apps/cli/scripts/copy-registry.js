@@ -30,6 +30,11 @@ cpSync(sourceRegistry, targetRegistry, {
     ) {
       return false
     }
+    // Email is package-based: never bundle its provider source or the removed
+    // shared runtime directory into the CLI. Manifests/README/config templates
+    // and the legacy Storage source-copy provider stay bundled.
+    if (normalized.includes('/registry/email/shared')) return false
+    if (/\/registry\/email\/providers\/[^/]+\/src(?:\/|$)/.test(normalized)) return false
     return true
   },
 })

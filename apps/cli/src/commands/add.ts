@@ -2,6 +2,7 @@ import { join, resolve } from 'node:path'
 import { confirm, isCancel } from '@clack/prompts'
 import type { ProviderManifest } from '@plughub_/core'
 import type { Command } from 'commander'
+import type { EmailScaffoldMode } from '../lib/emailIntegration.js'
 import { CliError } from '../lib/errors.js'
 import { formatSetupGuidance } from '../lib/guidance.js'
 import { installDependencies } from '../lib/install.js'
@@ -9,7 +10,7 @@ import { updateProjectMetadata, validateProjectMetadata } from '../lib/metadata.
 import { detectPackageManager, type PackageManager } from '../lib/pm.js'
 import { type CapabilitySummary, findRegistryRoot, loadCapabilities } from '../lib/registry.js'
 import {
-  readProviderDependencies,
+  resolveScaffoldDependencies,
   ScaffoldError,
   type ScaffoldResult,
   scaffoldProvider,
@@ -19,6 +20,7 @@ import { isInteractiveTerminal } from '../lib/terminal.js'
 interface AddOptions {
   provider?: string
   force?: boolean
+  http?: boolean
   json?: boolean
   install?: boolean // Commander maps --no-install to this being false
 }
@@ -28,7 +30,14 @@ export function registerAddCommand(program: Command): void {
     .command('add <capability>')
     .description('Add a capability to the current project')
     .option('--provider <id>', 'Provider to use when multiple are available')
-    .option('--force', 'Regenerate the target directory if it already exists')
+    .option(
+      '--force',
+      'Back up and regenerate an existing target directory (preserves user files in the backup)',
+    )
+    .option(
+      '--http',
+      'Email only: opt into an app-owned HTTP bootstrap with loopback-first defaults and warnings',
+    )
     .option('--no-install', 'Skip installing dependencies automatically')
     .option('--json', 'Output as JSON')
     .action(async (capabilityId: string, options: AddOptions) => {
@@ -55,10 +64,33 @@ async function runAdd(capabilityId: string, options: AddOptions): Promise<void> 
   }
 
   const provider = pickProvider(capability, options.provider)
+  const mode: EmailScaffoldMode = options.http === true ? 'http' : 'in-process'
+  if (options.http && capability.manifest.id !== 'email') {
+    throw new CliError(
+      'INVALID_ARGUMENT',
+      '`--http` is only supported for the package-based email capability.',
+      {
+        hint: 'Storage S3 uses its existing legacy source-copy scaffold path without HTTP generation.',
+      },
+    )
+  }
 
   const targetDir = resolve(process.cwd(), 'backend', capability.manifest.id)
   const providerDir = join(registryRoot, capability.manifest.id, 'providers', provider.id)
-  const dependencies = await readProviderDependencies(providerDir)
+  let dependencies: string[]
+  try {
+    dependencies = await resolveScaffoldDependencies(
+      capability.manifest,
+      provider,
+      mode,
+      capability.manifest.id === 'email' ? undefined : providerDir,
+    )
+  } catch (error) {
+    if (error instanceof ScaffoldError) {
+      throw new CliError(error.code, error.message)
+    }
+    throw error
+  }
   await validateProjectMetadata(process.cwd())
 
   let pm: PackageManager | undefined
@@ -94,11 +126,12 @@ async function runAdd(capabilityId: string, options: AddOptions): Promise<void> 
   let result: ScaffoldResult
   try {
     result = await scaffoldProvider({
-      providerDir,
+      ...(capability.manifest.id === 'email' ? {} : { providerDir }),
       targetDir,
       capability: capability.manifest,
       provider,
       force: options.force,
+      mode,
     })
   } catch (error) {
     if (error instanceof ScaffoldError) {

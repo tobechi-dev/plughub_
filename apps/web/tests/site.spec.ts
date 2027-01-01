@@ -12,19 +12,28 @@ const AXE_TAGS = [
 ]
 
 const ROUTES: { name: string; path: string; heading: RegExp }[] = [
-  { name: 'home', path: '/', heading: /Backend plumbing you can scaffold or import\./ },
+  {
+    name: 'home',
+    path: '/',
+    heading: /Backend plumbing you can install or generate\./,
+  },
   { name: 'docs index', path: '/docs', heading: /Run it without guessing\./ },
   { name: 'introduction', path: '/docs/introduction', heading: /Introduction/ },
   { name: 'quickstart', path: '/docs/quickstart', heading: /Quickstart/ },
   { name: 'concepts', path: '/docs/concepts', heading: /Core concepts/ },
   { name: 'cli reference', path: '/docs/cli', heading: /CLI reference/ },
   { name: 'registry guide', path: '/docs/registry', heading: /Registry/ },
+  {
+    name: 'email migration guide',
+    path: '/docs/email-packages-migration',
+    heading: /Email package migration/,
+  },
   { name: 'troubleshooting', path: '/docs/troubleshooting', heading: /Troubleshooting/ },
   { name: 'community', path: '/docs/community', heading: /Community/ },
   {
     name: 'registry',
     path: '/registry',
-    heading: /The registry behind the CLI and the npm packages\./,
+    heading: /The registry behind the packages and optional CLI\./,
   },
   {
     name: 'not found',
@@ -90,49 +99,61 @@ test('brand metadata, icons, and social image are served', async ({ request }) =
   expect(html).toContain('name="twitter:card" content="summary_large_image"')
 })
 
-test('registry console switches delivery mode and providers using manifest data', async ({
+test('registry console switches install path and providers using manifest data', async ({
   page,
 }) => {
   await page.goto('/', { waitUntil: 'networkidle' })
   const consoleRegion = page.getByRole('complementary', { name: 'Registry quick start' })
 
   await expect(
-    consoleRegion.getByRole('button', { name: 'Scaffold', exact: true }),
+    consoleRegion.getByRole('button', { name: 'Packages', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
   await expect(
-    consoleRegion.locator('code', { hasText: 'npx @plughub_/backkit add email --provider resend' }),
-  ).toBeVisible()
-
-  await consoleRegion.getByRole('button', { name: 'Library', exact: true }).click()
-  await expect(consoleRegion.getByRole('button', { name: 'Library', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
-  await expect(
-    consoleRegion.locator('code', { hasText: 'npm install @plughub_/provider-email-resend' }),
-  ).toBeVisible()
-
-  await consoleRegion.getByRole('button', { name: 'SMTP', exact: true }).click()
-  await expect(
-    consoleRegion.locator('code', { hasText: 'npm install @plughub_/provider-email-smtp' }),
+    consoleRegion.locator('code', {
+      hasText: 'npm install @plughub_/email @plughub_/provider-email-resend',
+    }),
   ).toBeVisible()
   await expect(
     consoleRegion.locator('code', { hasText: 'npm install @plughub_/provider-storage-s3' }),
   ).toBeVisible()
 
-  await consoleRegion.getByRole('button', { name: 'Scaffold', exact: true }).click()
+  await consoleRegion.getByRole('button', { name: 'SMTP', exact: true }).click()
   await expect(
-    consoleRegion.locator('code', { hasText: 'npx @plughub_/backkit add email --provider smtp' }),
+    consoleRegion.locator('code', {
+      hasText: 'npm install @plughub_/email @plughub_/provider-email-smtp',
+    }),
+  ).toBeVisible()
+
+  await consoleRegion.getByRole('button', { name: 'Backkit glue', exact: true }).click()
+  await expect(
+    consoleRegion.getByRole('button', { name: 'Backkit glue', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await expect(
+    consoleRegion.locator('code', {
+      hasText: /npx @plughub_\/backkit add email --provider smtp$/,
+    }),
+  ).toBeVisible()
+  await expect(
+    consoleRegion.locator('code', {
+      hasText: 'npx @plughub_/backkit add email --provider smtp --http',
+    }),
   ).toBeVisible()
   await expect(
     consoleRegion.locator('code', { hasText: 'npx @plughub_/backkit add storage' }),
+  ).toBeVisible()
+
+  await consoleRegion.getByRole('button', { name: 'Resend', exact: true }).click()
+  await expect(
+    consoleRegion.locator('code', {
+      hasText: /npx @plughub_\/backkit add email --provider resend$/,
+    }),
   ).toBeVisible()
 })
 
 test('copy reports success and failure to assistive tech', async ({ page }) => {
   await page.goto('/', { waitUntil: 'networkidle' })
   const consoleRegion = page.getByRole('complementary', { name: 'Registry quick start' })
-  const command = 'npx @plughub_/backkit add email --provider resend'
+  const command = 'npm install @plughub_/email @plughub_/provider-email-resend'
 
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -172,7 +193,7 @@ test('code samples, file trees, and env tables are focusable labelled regions', 
   await expect(codeRegion).toBeFocused()
 
   await page.goto('/', { waitUntil: 'networkidle' })
-  const treeRegion = page.getByRole('region', { name: 'Scaffold output file tree' })
+  const treeRegion = page.getByRole('region', { name: 'Backkit glue file tree' })
   await expect(treeRegion).toHaveAttribute('tabindex', '0')
 
   await page.goto('/registry', { waitUntil: 'networkidle' })

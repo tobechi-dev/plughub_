@@ -21,6 +21,7 @@ const ICONS: Record<string, typeof Compass> = {
   concepts: Layers,
   cli: Braces,
   registry: Boxes,
+  'email-packages-migration': Layers,
   troubleshooting: Wrench,
   community: HeartHandshake,
 }
@@ -73,7 +74,7 @@ function DocGroupSection({ title, entries }: { title: string; entries: DocEntry[
 export function DocsIndex() {
   usePageMeta(
     'Documentation',
-    'Guides, CLI reference, registry details, and troubleshooting for both Plughub delivery modes: scaffolded source and npm provider packages.',
+    'Package-first guides, optional Backkit CLI reference, registry metadata, migration, and troubleshooting for Plughub capabilities.',
   )
 
   const start = docs.filter((doc) => doc.group === 'Start here')
@@ -87,12 +88,23 @@ export function DocsIndex() {
           <p className="font-mono text-sm text-muted">Documentation</p>
           <h1 className="display-2 mt-3 max-w-2xl">Run it without guessing.</h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted">
-            Plughub has two delivery modes: the backkit CLI scaffolds provider source into your
-            project, and provider packages on npm expose the same implementations for in-process
-            import. These pages explain both, what ships, and where the edges are. They are written
+            Plughub is package-first: the canonical runtime and provider packages are the primary
+            way to consume capabilities, and the optional backkit CLI generates thin project glue
+            when you want files checked in. These pages explain the packages, the optional Hono
+            adapter, Backkit behavior, legacy migration, and where the edges are. They are written
             from the same Markdown that lives in <code className="inline-code">docs/</code> on
             GitHub.
           </p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            {['Package-first runtime', 'Optional Backkit glue', 'SEC-02 open'].map((label) => (
+              <span
+                key={label}
+                className="rounded-[3px] border border-rule bg-paper-2 px-2.5 py-1 font-mono text-xs text-muted"
+              >
+                {label}
+              </span>
+            ))}
+          </div>
         </header>
 
         <DocGroupSection title="Start here" entries={start} />
@@ -103,9 +115,10 @@ export function DocsIndex() {
           <div>
             <h2 className="display-3 text-paper">Give an agent the map, not a scraped page.</h2>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-code-muted">
-              <code className="font-mono text-code-text">/llms.txt</code> lists every doc for both
-              delivery modes, with package names, caveats, and canonical URLs. Open any page and use
-              Copy Markdown to paste the exact source into a prompt or an editor.
+              <code className="font-mono text-code-text">/llms.txt</code> lists every doc with
+              package-first guidance, optional Backkit behavior, SEC-02 caveats, and canonical URLs.
+              Open any page and use Copy Markdown to paste the exact source into a prompt or an
+              editor.
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row md:flex-col">

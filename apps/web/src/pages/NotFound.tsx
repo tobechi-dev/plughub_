@@ -5,13 +5,22 @@ import { usePageMeta } from '../lib/meta'
 import { Link } from '../lib/router'
 
 const LINKS = [
-  { label: 'Documentation', to: '/docs', description: 'Guides for scaffold and library modes' },
+  {
+    label: 'Documentation',
+    to: '/docs',
+    description: 'Package-first guides, optional Backkit glue, and migration',
+  },
   {
     label: 'Quickstart',
     to: '/docs/quickstart',
-    description: 'Scaffold source or install a provider package',
+    description: 'Install the email packages or opt into optional HTTP',
   },
-  { label: 'Registry', to: '/registry', description: 'Capabilities, providers, and npm packages' },
+  {
+    label: 'Email migration guide',
+    to: '/docs/email-packages-migration',
+    description: 'Move legacy copied-source email projects to packages',
+  },
+  { label: 'Registry', to: '/registry', description: 'Capabilities, providers, and packages' },
   {
     label: 'Troubleshooting',
     to: '/docs/troubleshooting',
@@ -71,20 +80,21 @@ export function NotFound() {
         ))}
       </nav>
 
-      <div className="sheet mt-10 grid max-w-3xl overflow-hidden rounded-[6px] sm:grid-cols-2">
+      <p className="mt-10 font-mono text-xs text-muted">Or start with packages</p>
+      <div className="sheet mt-2 grid max-w-3xl overflow-hidden rounded-[6px] sm:grid-cols-2">
         <div className="min-w-0 p-5">
-          <p className="font-mono text-xs text-muted">Scaffold · code generation</p>
+          <p className="font-mono text-xs text-muted">Packages · primary</p>
           <CopyCommand
-            command="npx @plughub_/backkit init"
+            command="npm install @plughub_/email @plughub_/provider-email-resend"
             tone="light"
             size="sm"
             className="mt-1.5"
           />
         </div>
         <div className="min-w-0 border-t border-rule p-5 sm:border-l sm:border-t-0">
-          <p className="font-mono text-xs text-muted">Library · npm package</p>
+          <p className="font-mono text-xs text-muted">Optional Backkit glue</p>
           <CopyCommand
-            command="npm install @plughub_/provider-email-resend"
+            command="npx @plughub_/backkit add email --provider resend"
             tone="light"
             size="sm"
             className="mt-1.5"

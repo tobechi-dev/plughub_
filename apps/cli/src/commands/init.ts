@@ -1,10 +1,10 @@
-import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import * as p from '@clack/prompts'
 import type { ProviderManifest } from '@plughub_/core'
 import type { Command } from 'commander'
 import { CliError } from '../lib/errors.js'
 import { installDependencies } from '../lib/install.js'
+import { mergeProjectMetadata, validateProjectMetadata } from '../lib/metadata.js'
 import { detectPackageManager } from '../lib/pm.js'
 import { findRegistryRoot, loadCapabilities } from '../lib/registry.js'
 import { ScaffoldError, scaffoldProvider } from '../lib/scaffold.js'
@@ -19,7 +19,7 @@ export function registerInitCommand(program: Command): void {
     })
 }
 
-async function runInit(): Promise<void> {
+export async function runInit(): Promise<void> {
   if (!isInteractiveTerminal()) {
     throw new CliError('NON_INTERACTIVE', '`backkit init` requires an interactive terminal.', {
       hint: 'Use `backkit add <capability> --provider <id>` for non-interactive setup.',
@@ -32,6 +32,7 @@ async function runInit(): Promise<void> {
       hint: 'run from inside the Plughub repo, or set BACKKIT_REGISTRY.',
     })
   }
+  await validateProjectMetadata(process.cwd())
 
   p.intro("Welcome to Plughub! Let's set up your backend.")
 
@@ -88,14 +89,20 @@ async function runInit(): Promise<void> {
 
     const targetDir = resolve(process.cwd(), 'backend', capability.manifest.id)
     const providerDir = join(registryRoot, capability.manifest.id, 'providers', provider.id)
+    if (capability.manifest.id === 'email') {
+      p.log.info(
+        'Generating the default in-process Email service (use `backkit add email --http` to opt into HTTP).',
+      )
+    }
 
     // Scaffold it
     try {
       const result = await scaffoldProvider({
-        providerDir,
+        ...(capability.manifest.id === 'email' ? {} : { providerDir }),
         targetDir,
         capability: capability.manifest,
         provider,
+        mode: 'in-process',
       })
       scaffolded.push({ targetDir: result.targetDir, dependencies: result.dependencies })
     } catch (error) {
@@ -109,17 +116,8 @@ async function runInit(): Promise<void> {
     installed[capability.manifest.id] = provider.id
   }
 
-  // 3. Write backkit.json to track what was installed
-  const backkitConfig = {
-    version: '1.0.0',
-    installed,
-    createdAt: new Date().toISOString(),
-  }
-
-  await writeFile(
-    resolve(process.cwd(), 'backkit.json'),
-    `${JSON.stringify(backkitConfig, null, 2)}\n`,
-  )
+  // 3. Merge into root backkit.json to track what was installed
+  await mergeProjectMetadata(process.cwd(), installed, { create: true })
 
   // 4. Ask to install dependencies
   const targetsWithDeps = scaffolded.filter((s) => s.dependencies.length > 0)

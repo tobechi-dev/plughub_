@@ -9,6 +9,29 @@ export interface ConfigField {
   values?: string[]
 }
 
+export interface PackageRef {
+  name: string
+  range: string
+}
+
+export interface Integration {
+  id: string
+  mode: 'http'
+  package: PackageRef
+  optional?: boolean
+  hostDependencies?: PackageRef[]
+}
+
+export interface CapabilityPackages {
+  canonical: PackageRef
+  integrations?: Integration[]
+}
+
+export interface ProviderPackages {
+  provider: PackageRef
+  canonical?: PackageRef
+}
+
 export interface RegistryProvider {
   schemaVersion: string
   kind: 'provider'
@@ -22,7 +45,7 @@ export interface RegistryProvider {
   managed: boolean
   language: string
   config?: Record<string, ConfigField>
-  /** True when the provider directory ships a `.env.example` the CLI can copy. */
+  /** True when the provider directory ships a `.env.example` the CLI can use. */
   envExample?: boolean
   deploy?: {
     type: 'docker' | 'process' | 'none'
@@ -30,6 +53,7 @@ export interface RegistryProvider {
     notes?: string
   }
   contractTest?: string
+  packages?: ProviderPackages
 }
 
 export interface CapabilityContract {
@@ -54,6 +78,7 @@ export interface RegistryCapability {
   contracts: CapabilityContract[]
   exports: CapabilityExport[]
   tags?: string[]
+  packages?: CapabilityPackages
 }
 
 export interface CapabilityEntry {

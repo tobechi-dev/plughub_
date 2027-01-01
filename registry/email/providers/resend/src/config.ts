@@ -1,16 +1,14 @@
-import { z } from 'zod'
+import { EmailError } from '@plughub_/email'
 import {
   boundedInteger,
+  DEFAULT_RETRY_BASE_DELAY_MS,
+  DEFAULT_TIMEOUT_MS,
   formatConfigIssues,
   omitUndefined,
   trimmedNonWhitespaceString,
-} from './config-utils.js'
-import { EmailError } from './errors.js'
-import {
-  DEFAULT_MAX_RETRIES,
-  DEFAULT_RETRY_BASE_DELAY_MS,
-  DEFAULT_TIMEOUT_MS,
-} from './reliability.js'
+} from '@plughub_/email/provider'
+import { z } from 'zod'
+import { DEFAULT_MAX_RETRIES } from './http-retry.js'
 
 export interface ResendConfig {
   apiKey: string

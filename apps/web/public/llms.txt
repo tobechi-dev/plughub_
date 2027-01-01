@@ -1,54 +1,76 @@
 # Plughub
 
-> Plughub is an open-source registry of backend capabilities for Node applications. Every provider is available two ways: the `backkit` CLI scaffolds editable TypeScript source into `./backend/<capability>/`, or you install the same provider as an npm package (`@plughub_/provider-<capability>-<provider>`) and import it in-process. Both delivery modes share the same provider code and contracts. The registry currently ships email (Resend, SMTP) and storage (S3-compatible). Both capabilities and the published provider packages are `experimental`.
+> Plughub is an open-source, package-first registry of backend capabilities for Node applications. Email is delivered as reusable packages: `@plughub_/email` is the canonical runtime (application API at `.` and provider-authoring API at `./provider`), `@plughub_/provider-email-resend` and `@plughub_/provider-email-smtp` implement it, and `@plughub_/email-hono` is an optional Hono HTTP adapter. Backkit (`@plughub_/backkit`) is an optional installer and glue generator, not the runtime: email defaults to in-process package glue, and `--http` explicitly opts into an app-owned HTTP bootstrap. Storage S3 keeps its legacy source-copy scaffold and also publishes `@plughub_/provider-storage-s3`; it is in-process only. The registry currently ships email (Resend, SMTP) and storage (S3-compatible). Capabilities and packages are `experimental`.
 
 Canonical site: https://plughub-navy.vercel.app
 Repository: https://github.com/tobechi-dev/plughub_
-Scaffold CLI: https://www.npmjs.com/package/@plughub_/backkit
-Provider packages:
+Optional CLI: https://www.npmjs.com/package/@plughub_/backkit
+Packages:
+- https://www.npmjs.com/package/@plughub_/email
+- https://www.npmjs.com/package/@plughub_/email-hono
 - https://www.npmjs.com/package/@plughub_/provider-email-resend
 - https://www.npmjs.com/package/@plughub_/provider-email-smtp
 - https://www.npmjs.com/package/@plughub_/provider-storage-s3
 License: Apache-2.0
 
+Package and capability versions are independent; check npm (`npm view <package> version`) and changelogs for currently published versions.
+
+## Security warning (SEC-02 remains open)
+
+`@plughub_/email`, `@plughub_/email-hono`, and the provider packages never start an HTTP server on import. `@plughub_/email-hono` exports only `createEmailApp(service): Hono`; it is service-only and adds **no authentication, authorization, sender/tenant policy, rate limiting, body-size limit, loopback default, or TLS**, and it does not listen or manage shutdown. Backkit's explicit `--http` scaffold adds baseline loopback-first defaults and request guardrails (body cap, timeout, concurrency bound, graceful shutdown) plus prominent warnings, but it is **not production-hardened**. Do not expose HTTP publicly without separate application or reverse-proxy authentication, authorization, rate limiting, body-size limits, and TLS. SEC-02 is not resolved by this architecture.
+
 ## Start here
 
-- [Introduction](https://plughub-navy.vercel.app/docs/introduction): what Plughub is, the two delivery modes, and how capabilities, contracts, providers, and adapters fit together.
-- [Quickstart](https://plughub-navy.vercel.app/docs/quickstart): scaffold source or install a provider package, configure Resend or SMTP, send a first email, and add storage.
-- [Core concepts](https://plughub-navy.vercel.app/docs/concepts): the four nouns, how the delivery modes compare, and what swapping a provider changes in each.
-- [CLI reference](https://plughub-navy.vercel.app/docs/cli): `backkit init`, `add`, `list`, flags, JSON output, registry discovery, exit behavior, and generated files for the scaffold path.
-- [Registry](https://plughub-navy.vercel.app/docs/registry): capabilities, providers, npm packages, manifest formats, both distribution channels, and the provider quality bar.
-- [Troubleshooting](https://plughub-navy.vercel.app/docs/troubleshooting): known errors, fixes, and workarounds for scaffolded source and npm packages.
+- [Introduction](https://plughub-navy.vercel.app/docs/introduction): package-first model, canonical runtime vs providers, optional Hono HTTP adapter, optional Backkit glue, Storage legacy status, and SEC-02.
+- [Quickstart](https://plughub-navy.vercel.app/docs/quickstart): install packages, configure Resend or SMTP, send a first email in-process, opt into optional Hono HTTP, add storage, or generate optional Backkit glue.
+- [Core concepts](https://plughub-navy.vercel.app/docs/concepts): capabilities, contracts, canonical runtime vs providers, optional Hono adapter, Backkit glue, store/error identity, and what swapping means.
+- [Email package migration guide](https://plughub-navy.vercel.app/docs/email-packages-migration): move legacy copied-source email projects to packages, replace removed provider `createServer` with `createEmailApp(service)`, and understand Backkit `--http`/backup behavior.
+- [CLI reference](https://plughub-navy.vercel.app/docs/cli): optional `backkit init`, `add`, `list`, `--http` opt-in, `--force` backups, `.env` handling, JSON output, registry discovery, and generated files.
+- [Registry](https://plughub-navy.vercel.app/docs/registry): what ships, manifest/package metadata, independent versioning, directory layout, and how to add a provider or capability.
+- [Troubleshooting](https://plughub-navy.vercel.app/docs/troubleshooting): known errors, fixes, and workarounds for packages, optional Backkit glue, and legacy source-copy projects.
 - [Community](https://plughub-navy.vercel.app/docs/community): where to ask, how issues are triaged, and how to contribute.
 
-Raw Markdown is available at https://raw.githubusercontent.com/tobechi-dev/plughub_/main/docs/<file>.md for the files `README.md`, `quickstart.md`, `concepts.md`, `cli.md`, `registry.md`, `troubleshooting.md`, and `community.md`.
+Raw Markdown is available at https://raw.githubusercontent.com/tobechi-dev/plughub_/main/docs/<file>.md for the files `README.md`, `quickstart.md`, `concepts.md`, `email-packages-migration.md`, `cli.md`, `registry.md`, `troubleshooting.md`, and `community.md`.
 
-## Delivery modes
+## Package-first email
 
-- **Scaffold (code generation):** `npx @plughub_/backkit add <capability> --provider <provider>` copies editable TypeScript source, a rewritten private local `package.json`, configuration files, and a per-directory `backkit.json` record into `./backend/<capability>/`. Email can run as an HTTP service or be imported in-process; storage is in-process only. A scaffold is a snapshot with no upgrade command: use `--force` to regenerate (preserving or backing up `.env`) or remove the directory and scaffold again.
-- **Library (npm package):** `npm install @plughub_/provider-<capability>-<provider>` adds the provider as a normal dependency and creates no `backend/` directory. Import `createEmailService` or `createStorageService` and `loadConfig` in-process. Updates follow `package.json` and your lockfile.
+- **Canonical runtime:** `@plughub_/email` root export provides `EmailService`, `EmailServiceOptions`, `createEmailServiceFromTransport`, `EmailStore`, `InMemoryStoreOptions`, `InMemoryEmailStore`, `createInMemoryStore`, `DEFAULT_STORE_MAX_ENTRIES` (1000), `DEFAULT_STORE_TTL_MS` (24h), `EmailError`, `EmailErrorCode`, `EmailErrorOptions`, `EmailValidationIssue`, `isEmailError`, Zod schemas/types (`EmailAddressSchema`, `AttachmentSchema`, `EmailStatusSchema`, `SendEmailInputSchema`, `SendEmailResultSchema`, `EmailRecordSchema`, `ErrorSchema`, inferred types), and `SendEmailOptions`/`SendEmailOptionsInput`. Runtime dependency: `zod` only.
+- **Provider-authoring API:** `@plughub_/email/provider` exports `Transport`, `TransportSendOptions`, `OutgoingMail`, `EmailAdapter`, `AdapterOptions`, `createAdapter`, `formatAddress`, config helpers (`trimmedRequiredString`, `trimmedNonWhitespaceString`, `secretRequiredString`, `booleanFromUnknown`, `optionalBooleanFromUnknown`, `boundedInteger`, `formatConfigIssues`, `omitUndefined`, `ZodLikeIssue`), and neutral reliability helpers (`createRequestSignal`, `RequestSignal`, `runWithRetries`, `RetryOptions`, `DEFAULT_TIMEOUT_MS` 10000, `DEFAULT_RETRY_BASE_DELAY_MS` 200, `MAX_RETRY_DELAY_MS` 5000). Deep imports like `@plughub_/email/dist/...` are not exported.
+- **Provider packages:** `@plughub_/provider-email-resend` and `@plughub_/provider-email-smtp` depend on `@plughub_/email` with an explicit compatible semver range and own their config schema, `loadConfig(env = process.env)`, transport, and `createEmailService(config, options)`. They keep compatibility re-exports (schemas, errors, store/transport helpers, timeout/retry defaults) but no longer export `createServer` and ship no Hono, `@hono/node-server`, `src/main.ts`, or `dev`/`start` scripts. Resend defaults to 2 retries with private HTTP retry helpers (`isRetryableHttpStatus`, `parseRetryAfter`, `Retry-After` capped at 5000 ms); SMTP defaults to 0 retries because it has no standard idempotency key.
+- **Optional HTTP adapter:** `@plughub_/email-hono` exports only `createEmailApp(service)` (plus `./package.json`). It accepts a canonical `EmailService` (no adapter union), does not listen, bind a port, read `PORT`, or manage shutdown, and provides `GET /health` → `{ "ok": true }`, `POST /emails` → `202` with email id, `GET /emails/:id`, and mappings `400` (invalid JSON/input), `408` (aborted), `502` (provider rejected/unavailable), `504` (provider timeout), `500` (other failures), with logs restricted to sanitized fields. Your app owns `serve()`/`listen()`, host binding, shutdown, and security controls.
+- **Errors and store:** `EmailError` and `isEmailError` keep `instanceof` semantics; keep one compatible `@plughub_/email` copy resolved across app, provider, and adapter so error identity is shared. The default status store is process-local, bounded to 1000 records with a 24-hour TTL and oldest-first eviction; pass a custom `EmailStore` to `createEmailService(config, { store })` for sharing or persistence. Providers record `status: 'sent'` after provider acceptance only; they do not emit the AsyncAPI events or update delivery status.
 
-`loadConfig()` reads `process.env` and does not load a `.env` file automatically. In library mode, load environment variables with your runtime or framework (for example `node --env-file=.env app.js`) or pass a config object directly to the service factory. Scaffold scripts for email pass `--env-file=.env`; S3 scaffolding copies `.env.example` to `backend/storage/.env`. `PORT` is read only by the scaffolded email HTTP entry point (default `8787`); it is not part of `loadConfig()` or provider manifests, and importing the npm email packages never starts a server.
+## Optional Backkit glue
 
-## Install
+Backkit is optional. Packages are primary and importing them creates no `backend/` directory.
+
+- **Email default (in-process):** `npx @plughub_/backkit add email --provider resend` generates `backend/email/` with `package.json` (private; depends only on `@plughub_/email` and the selected provider with explicit compatible ranges; no `prepack`), `src/email.ts` (thin glue exporting `createEmailServiceFromEnv`), `.env.example`, `.env` (mode `0600`), `backkit.json` (generator version, capability/provider versions, package ranges, mode, owned files, timestamp), `tsconfig.json`, `README.md`, and `tests/smoke.test.ts`. No copied runtime, Hono dependency, `createServer`, HTTP server, or `dev`/`start` scripts.
+- **Explicit HTTP opt-in:** adding `--http` generates `src/app.ts` and `src/main.ts`, additionally depends on `@plughub_/email-hono`, `hono`, and `@hono/node-server`, and adds `dev`/`start` scripts loading `.env`. Defaults: loopback `127.0.0.1` (non-loopback override prints a prominent warning), port `8787`, body cap `MAX_BODY_BYTES=1048576` (1 MiB, `413` before JSON parsing/logging), request timeout `REQUEST_TIMEOUT_MS=30000` (`504`), bounded concurrency `MAX_CONCURRENT_REQUESTS=10` (`503`), graceful shutdown `SHUTDOWN_TIMEOUT_MS=10000` (10s). CLI output, README, `.env.example`, and startup logs warn that this lacks authentication, authorization, sender/tenant policy, rate limiting, and TLS and is not production-hardened.
+- **Metadata required:** if registry package metadata is missing, invalid, uses `workspace:`, or lacks required HTTP integration/host dependencies, generation fails with `INVALID_REGISTRY_METADATA`; there is no source-copy fallback for Email. `--http` is rejected for Storage with `INVALID_ARGUMENT`.
+- **Overwrite behavior:** `--force` for Email is backup-first: it copies the existing `backend/email` to a sibling timestamped backup (mode `0700`) before changing anything and fails with `BACKUP_FAILED` if the backup cannot be made. Existing `.env` is preserved for the same provider; switching providers saves the old `.env` to `.env.bak` (mode `0600`) and generates a fresh `.env`. User files remain in the backup.
+- **Install behavior:** `backkit init` is interactive only. `add` prompts before installing dependencies; in non-TTY shells pass `--no-install` or `--json` (otherwise exits `1` with `NON_INTERACTIVE` before writing files). `--json` prints machine-readable output, skips install, prompts, guidance, and warnings. Registry discovery order: `BACKKIT_REGISTRY`, then a `registry/` folder walking up from cwd, then the CLI's bundled registry (which excludes Email provider `src` and has no shared runtime directory).
+- **Storage legacy:** `npx @plughub_/backkit add storage` still copies `registry/storage/providers/s3` source into `backend/storage/`, generates `.env` (`0600`), and has `build`/`typecheck`/`test` scripts only (no `dev`/`start`, no HTTP server). `.env.example` is copied for legacy scaffolds; Storage migration is a separate follow-up.
+
+## Quick commands
 
 ```bash
-# Scaffold (code generation)
+# Packages (primary)
+npm install @plughub_/email @plughub_/provider-email-resend
+npm install @plughub_/email @plughub_/provider-email-smtp
+npm install @plughub_/provider-storage-s3
+
+# Optional HTTP adapter (app owns server bootstrap)
+npm install @plughub_/email-hono hono @hono/node-server
+
+# Optional Backkit glue
 npx @plughub_/backkit init
 npx @plughub_/backkit add email --provider resend
-npx @plughub_/backkit add email --provider smtp
+npx @plughub_/backkit add email --provider smtp --http
 npx @plughub_/backkit add storage
 npx @plughub_/backkit list
-
-# Library (npm package)
-npm install @plughub_/provider-email-resend
-npm install @plughub_/provider-email-smtp
-npm install @plughub_/provider-storage-s3
 ```
 
-`init` is interactive and has no flags. `add` supports `--provider <id>`, `--force`, `--no-install`, and `--json`. `list` supports `--json`.
-
-## Library usage
+## Package usage
 
 ```ts
 import { createEmailService, loadConfig } from '@plughub_/provider-email-resend'
@@ -58,26 +80,42 @@ const result = await email.sendEmail({
   from: { address: 'you@example.com' },
   to: [{ address: 'dev@example.com' }],
   subject: 'Hello from Plughub',
-  text: 'Sent in-process through the library package.',
+  text: 'Sent in-process through the provider package.',
 })
+console.log(result.id, await email.getEmailStatus(result.id))
 ```
 
-Storage uses the same pattern: `import { createStorageService, loadConfig } from '@plughub_/provider-storage-s3'`, then call `uploadFile`, `getDownloadUrl`, or `deleteFile`.
+```ts
+import { serve } from '@hono/node-server'
+import { createEmailApp } from '@plughub_/email-hono'
+import { createEmailService, loadConfig } from '@plughub_/provider-email-resend'
+
+// App-owned bootstrap. SEC-02 remains open; add auth/rate limits/TLS before public exposure.
+const app = createEmailApp(createEmailService(loadConfig()))
+serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 8787 })
+```
+
+Storage uses `import { createStorageService, loadConfig } from '@plughub_/provider-storage-s3'`, then `uploadFile`, `getDownloadUrl`, `deleteFile`, and `close`. Configure `S3_ENDPOINT` (full `http://` or `https://` URL), `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and optionally `S3_REGION` (default `us-east-1`) and `S3_PRESIGN_EXPIRY_SECONDS` (1–604800, default 3600). Storage is in-process only in both package and legacy scaffold form. Its OpenAPI file is a future, non-normative HTTP proposal; no storage HTTP server exists.
+
+`loadConfig()` reads `process.env` and does not load `.env` automatically. Load `.env` with your runtime/framework (e.g. `node --env-file=.env app.js`) or pass a config object directly. Generated Backkit `--http` scripts pass `--env-file=.env`; default in-process glue does not load `.env`. Provider HTTP server settings (`HOST`, `PORT`, `MAX_BODY_BYTES`, `REQUEST_TIMEOUT_MS`, `MAX_CONCURRENT_REQUESTS`, `SHUTDOWN_TIMEOUT_MS`) are not `provider.yaml` fields or `loadConfig()` values.
 
 ## Registry facts
 
-- `email@0.1.0` — experimental — providers: `resend`, `smtp`; npm packages: `@plughub_/provider-email-resend`, `@plughub_/provider-email-smtp`. Scaffolded email exposes an HTTP service (`POST /emails`, `GET /emails/:id`, `GET /health`, default port 8787) and in-process `createEmailService`; npm packages export `createEmailService` and a `createServer` Hono factory, and importing them never starts a server.
-- `storage@0.1.0` — experimental — provider: `s3`; npm package: `@plughub_/provider-storage-s3`. In-process `createStorageService` only in both modes; no HTTP server yet.
-- Email's two providers run the same shared contract test suite. Storage ships adapter tests for the S3 client. Manifests are validated by `@plughub_/core`.
-- All providers copy `.env.example` to `.env` during scaffolding. The SMTP email scaffold includes a Mailpit `docker-compose.yml`; Resend uses its hosted API, S3 is library-only, and the npm packages do not include compose files.
-- Email's AsyncAPI document describes intended delivery events; current providers do not emit them yet. Contracts stay in `registry/` and are not copied into scaffolds or included in provider npm packages.
-- Each provider package version matches its `provider.yaml` manifest and changelog; capability manifest versions track the contract independently and may differ. Check `npm view <package> version`.
-- Scaffold mode has no upgrade command; library packages update through the package manager like any other dependency. Both are experimental.
+- `email` capability manifest `0.1.0` — experimental — providers `resend` (provider package `@plughub_/provider-email-resend`) and `smtp` (`@plughub_/provider-email-smtp`); canonical package `@plughub_/email`; optional HTTP integration `hono` (`@plughub_/email-hono`). Packages never start an HTTP server, and provider `createServer` was removed with no alias.
+- `storage` capability manifest `0.1.0` — experimental — provider `s3` (`@plughub_/provider-storage-s3`). In-process only; legacy source-copy Backkit scaffold still exists; no HTTP server.
+- Capability manifests and provider manifests carry optional `packages` metadata under `schemaVersion: "1"` (additive; older manifests remain valid). `@plughub_/core` validates package names, semver ranges, integration ids/modes, optional flags, and host-dependency uniqueness. Provider manifests carry `deploy.type: none` for package-first Email providers. `contractTest` is legacy/optional and unused by Email packages.
+- Capability/provider package metadata ranges in repository manifests describe release targets; verify availability with `npm view <package> version` rather than assuming a version is published.
+- Capability versions track contracts independently from package versions. Package versions are independent (no fixed/linked groups); provider packages declare explicit compatible canonical ranges and pack them as concrete semver (never `workspace:`). Release metadata validation checks alignment.
+- Email OpenAPI describes the optional HTTP adapter routes (`POST /emails`, `GET /emails/{id}`, `GET /health`); its AsyncAPI document describes intended delivery events not yet emitted. Contracts stay in `registry/` and are not copied into Backkit projects or included in npm packages.
+- Legacy copied-source Email projects (including `examples/basic-api/backend/email`) are frozen snapshots with no auto-update; see the migration guide. The old `registry/email/shared/` directory and sync script were removed.
 
 ## Source layout
 
-- `apps/cli` — the `backkit` CLI.
+- `apps/cli` — the optional `backkit` CLI.
 - `apps/web` — the landing page, documentation reader, and generated registry browser.
-- `packages/core` — manifest schemas and parsing.
-- `registry/<capability>` — capability manifests, contracts, and provider implementations that also publish as npm packages.
-- `docs/` — the Markdown source rendered by this site.
+- `packages/core` — shared manifest schemas, parsing, and validation (`@plughub_/core`).
+- `packages/email` — canonical `@plughub_/email` runtime (root + `./provider`).
+- `packages/email-hono` — optional `@plughub_/email-hono` HTTP adapter (`createEmailApp(service)`).
+- `registry/<capability>` — capability manifests, contracts, and provider package implementations.
+- `docs/` — Markdown source rendered by this site.
+- `examples/basic-api` — Express example; its `backend/email` is a legacy snapshot.

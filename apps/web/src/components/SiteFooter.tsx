@@ -10,7 +10,8 @@ const COLUMNS = [
       { label: 'Registry', href: '/registry', internal: true },
       { label: 'Documentation', href: '/docs', internal: true },
       { label: 'Quickstart', href: '/docs/quickstart', internal: true },
-      { label: 'Delivery modes', href: '/docs/concepts', internal: true },
+      { label: 'Concepts', href: '/docs/concepts', internal: true },
+      { label: 'Email migration guide', href: '/docs/email-packages-migration', internal: true },
       { label: 'CLI reference', href: '/docs/cli', internal: true },
     ],
   },
@@ -18,6 +19,11 @@ const COLUMNS = [
     title: 'Project',
     links: [
       { label: 'GitHub', href: GITHUB_URL, internal: false },
+      {
+        label: '@plughub_/email on npm',
+        href: 'https://www.npmjs.com/package/@plughub_/email',
+        internal: false,
+      },
       { label: '@plughub_/backkit on npm', href: NPM_URL, internal: false },
       { label: 'Discussions', href: `${GITHUB_URL}/discussions`, internal: false },
       { label: 'Contributing', href: `${GITHUB_URL}/blob/main/CONTRIBUTING.md`, internal: false },
@@ -48,8 +54,8 @@ export function SiteFooter() {
             <span className="brand-word">plughub</span>
           </Link>
           <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">
-            An open-source registry of backend capabilities for Node. Copy the TypeScript source
-            with backkit, or install the same provider from npm and import it in-process.
+            A package-first, open-source registry of backend capabilities for Node. Install the
+            runtime and provider packages, or generate optional project glue with backkit.
           </p>
           <p className="mt-5 text-sm text-muted">
             Apache-2.0 license · Maintained by Tobechukwu Ejiofor
@@ -92,7 +98,7 @@ export function SiteFooter() {
       <div className="border-t border-rule">
         <div className="page-shell flex flex-col gap-2 py-5 font-mono text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 Tobechukwu Ejiofor. Released under Apache-2.0.</p>
-          <p>Scaffold source. Import packages. Read contracts.</p>
+          <p>Packages first. Optional glue. Open contracts.</p>
         </div>
       </div>
     </footer>

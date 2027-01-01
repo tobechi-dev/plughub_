@@ -1,6 +1,7 @@
 import cli from '../../../../docs/cli.md?raw'
 import community from '../../../../docs/community.md?raw'
 import concepts from '../../../../docs/concepts.md?raw'
+import migration from '../../../../docs/email-packages-migration.md?raw'
 import quickstart from '../../../../docs/quickstart.md?raw'
 import readme from '../../../../docs/README.md?raw'
 import registry from '../../../../docs/registry.md?raw'
@@ -23,7 +24,8 @@ export const docs: DocEntry[] = [
   {
     slug: 'introduction',
     title: 'Introduction',
-    description: 'What Plughub is, the two delivery modes, and how the pieces fit together.',
+    description:
+      'What Plughub is, the package-first model, optional Backkit glue, and how the pieces fit together.',
     group: 'Start here',
     content: readme,
     githubPath: 'docs/README.md',
@@ -32,7 +34,7 @@ export const docs: DocEntry[] = [
     slug: 'quickstart',
     title: 'Quickstart',
     description:
-      'Scaffold email source or install the provider package, send your first message, and add storage.',
+      'Install email packages, send your first message, opt into optional Hono HTTP, and add storage.',
     group: 'Start here',
     content: quickstart,
     githubPath: 'docs/quickstart.md',
@@ -41,7 +43,7 @@ export const docs: DocEntry[] = [
     slug: 'concepts',
     title: 'Core concepts',
     description:
-      'Capabilities, contracts, providers, and what swapping means in scaffold and library mode.',
+      'Capabilities, contracts, canonical runtime vs providers, optional Hono HTTP, Backkit glue, and swapping.',
     group: 'Reference',
     content: concepts,
     githubPath: 'docs/concepts.md',
@@ -50,7 +52,7 @@ export const docs: DocEntry[] = [
     slug: 'cli',
     title: 'CLI reference',
     description:
-      'Every backkit command and flag, registry discovery, JSON output, and exit behavior for the scaffold path.',
+      'Optional backkit commands, --http opt-in, metadata/backup behavior, JSON output, and registry discovery.',
     group: 'Reference',
     content: cli,
     githubPath: 'docs/cli.md',
@@ -59,16 +61,25 @@ export const docs: DocEntry[] = [
     slug: 'registry',
     title: 'Registry',
     description:
-      'What ships today, both distribution channels, manifest formats, and how to add a provider or capability.',
+      'What ships today, package metadata, independent versioning, and how to add a provider or capability.',
     group: 'Reference',
     content: registry,
     githubPath: 'docs/registry.md',
   },
   {
+    slug: 'email-packages-migration',
+    title: 'Email package migration',
+    description:
+      'Move legacy copied-source email projects to packages, replace createServer with createEmailApp, and use Backkit glue safely.',
+    group: 'Reference',
+    content: migration,
+    githubPath: 'docs/email-packages-migration.md',
+  },
+  {
     slug: 'troubleshooting',
     title: 'Troubleshooting',
     description:
-      'Known problems, documented fixes, and workarounds for scaffold and npm package usage.',
+      'Known problems, documented fixes, and workarounds for packages, Backkit glue, and legacy projects.',
     group: 'Help',
     content: troubleshooting,
     githubPath: 'docs/troubleshooting.md',

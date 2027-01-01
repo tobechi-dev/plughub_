@@ -3,25 +3,20 @@ import { useState } from 'react'
 import { cn } from '../lib/cn'
 import { CodeBlock } from './CodeBlock'
 
-type Mode = 'http' | 'library'
+type Mode = 'packages' | 'http'
 
-const HTTP_SNIPPET = `// src/welcome.ts
-// This file does not change when the provider changes.
-await fetch('http://localhost:8787/emails', {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({
-    from: { address: 'you@example.com' },
-    to: [{ address: 'dev@example.com' }],
-    subject: 'Welcome',
-    text: 'Sent through the email contract.',
-  }),
-})`
+const HTTP_SNIPPET = `// App-owned HTTP bootstrap (SEC-02 remains open)
+import { serve } from '@hono/node-server'
+import { createEmailApp } from '@plughub_/email-hono'
+import { createEmailService, loadConfig } from '@plughub_/provider-email-resend'
+
+const service = createEmailService(loadConfig())
+const app = createEmailApp(service)
+
+serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 8787 })`
 
 const RESEND_SNIPPET = `// provider: resend
 import { createEmailService } from '@plughub_/provider-email-resend'
-// From a built scaffold instead?
-// import { createEmailService } from './backend/email/dist/index.js'
 
 const email = createEmailService({
   apiKey: process.env.RESEND_API_KEY!,
@@ -29,8 +24,6 @@ const email = createEmailService({
 
 const SMTP_SNIPPET = `// provider: smtp
 import { createEmailService } from '@plughub_/provider-email-smtp'
-// From a built scaffold instead?
-// import { createEmailService } from './backend/email/dist/index.js'
 
 const email = createEmailService({
   host: process.env.SMTP_HOST!,
@@ -40,12 +33,12 @@ const email = createEmailService({
 })`
 
 const MODES: { id: Mode; label: string; kicker: string }[] = [
-  { id: 'http', label: 'HTTP service', kicker: 'Scaffold · contract-only callers' },
-  { id: 'library', label: 'In-process library', kicker: 'Scaffold or npm · no second process' },
+  { id: 'packages', label: 'In-process packages', kicker: 'Package-first · no HTTP process' },
+  { id: 'http', label: 'Optional Hono HTTP', kicker: 'App-owned server · SEC-02 open' },
 ]
 
 export function SwapDemo() {
-  const [mode, setMode] = useState<Mode>('http')
+  const [mode, setMode] = useState<Mode>('packages')
   const active = MODES.find((option) => option.id === mode) ?? MODES[0]
 
   return (
@@ -53,7 +46,7 @@ export function SwapDemo() {
       <div className="flex flex-col gap-3 border-b border-rule px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <fieldset
           aria-label="Calling mode"
-          className="m-0 inline-flex w-full min-w-0 rounded-[4px] border border-rule bg-paper p-1 sm:w-auto"
+          className="m-0 flex w-full min-w-0 flex-col gap-1 rounded-[4px] border border-rule bg-paper p-1 sm:inline-flex sm:w-auto sm:flex-row"
         >
           {MODES.map((option) => (
             <button
@@ -61,7 +54,7 @@ export function SwapDemo() {
               type="button"
               onClick={() => setMode(option.id)}
               className={cn(
-                'min-h-10 min-w-0 flex-1 whitespace-nowrap rounded-[3px] px-3.5 text-sm font-medium transition-colors sm:flex-none',
+                'min-h-10 min-w-0 rounded-[3px] px-3.5 text-sm font-medium transition-colors sm:flex-none',
                 mode === option.id ? 'bg-ink text-paper' : 'text-muted hover:text-ink',
               )}
               aria-pressed={mode === option.id}
@@ -76,15 +69,11 @@ export function SwapDemo() {
       <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[1.3fr_1fr]">
         <div className="min-w-0 space-y-4">
           {mode === 'http' ? (
-            <CodeBlock
-              code={HTTP_SNIPPET}
-              lang="ts"
-              title="Scaffolded service caller (src/welcome.ts)"
-            />
+            <CodeBlock code={HTTP_SNIPPET} lang="ts" title="App-owned Hono server" />
           ) : (
             <>
-              <CodeBlock code={RESEND_SNIPPET} lang="ts" title="Resend configuration" />
-              <CodeBlock code={SMTP_SNIPPET} lang="ts" title="SMTP configuration" />
+              <CodeBlock code={RESEND_SNIPPET} lang="ts" title="Resend provider package" />
+              <CodeBlock code={SMTP_SNIPPET} lang="ts" title="SMTP provider package" />
             </>
           )}
         </div>
@@ -95,16 +84,16 @@ export function SwapDemo() {
             <ul className="mt-4 space-y-3 text-sm leading-relaxed text-muted">
               {(mode === 'http'
                 ? [
-                    'Regenerate backend/email with add --provider smtp --force (or remove it and scaffold again).',
-                    'Set the new provider values in backend/email/.env; --force saves the old .env as .env.bak.',
-                    'Restart the scaffolded service on port 8787.',
-                    'The calling code above stays exactly the same.',
+                    'Install the other provider package and update environment variables; the routes stay POST /emails, GET /emails/:id, and GET /health.',
+                    'Providers no longer export createServer. @plughub_/email-hono exports createEmailApp(service): Hono, and your app owns serve(), host, and shutdown.',
+                    'The adapter is service-only: it adds no listener, PORT handling, auth, rate limiting, body-size limit, or TLS. SEC-02 remains open.',
+                    'Keep one compatible @plughub_/email copy so EmailError and types keep shared identity.',
                   ]
                 : [
-                    'Scaffolded source: regenerate backend/email with --force for the other provider, update the config values, and rebuild. The import path stays ./backend/email/dist/index.js.',
-                    'npm package: install the other provider package, change the import specifier, and update the environment variables.',
-                    'Request and response method shapes stay the same; the provider config type does not.',
-                    'Rebuild and redeploy. A package swap is recorded in package.json and your lockfile.',
+                    'Install @plughub_/email plus the selected provider package; calls to sendEmail and getEmailStatus keep the same shapes.',
+                    'Swapping changes the provider package specifier, environment variables, and config type. Canonical types, schemas, and EmailError stay with @plughub_/email.',
+                    'Use @plughub_/email/provider to implement a custom Transport and createEmailServiceFromTransport(transport).',
+                    'Backkit glue is optional: backkit add email generates an in-process package project, while --http explicitly adds an app-owned HTTP bootstrap with guardrails and warnings.',
                   ]
               ).map((item) => (
                 <li key={item} className="flex gap-2.5">
@@ -117,8 +106,8 @@ export function SwapDemo() {
 
           <p className="border-t border-rule pt-4 text-sm leading-relaxed text-muted">
             {mode === 'http'
-              ? 'Both scaffolded email providers expose the same HTTP routes and request/response shapes; npm email packages never start an HTTP server. That is the seam — not a claim that their internals are identical.'
-              : 'Scaffolded source and npm packages expose the same in-process service factories. The provider configuration type remains part of the dependency — the cost of skipping the extra process.'}
+              ? 'Optional HTTP keeps callers on the same contract routes, but moving routes into @plughub_/email-hono does not harden them. Add authentication, authorization, rate limits, body limits, and TLS at the app or reverse-proxy layer.'
+              : 'Packages are the runtime; Backkit is an optional installer and glue generator. Storage S3 remains on its legacy source-copy scaffold path (in-process only) pending a separate migration.'}
           </p>
         </div>
       </div>

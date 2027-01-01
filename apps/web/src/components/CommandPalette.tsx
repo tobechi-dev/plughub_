@@ -113,22 +113,37 @@ const REGISTRY_ITEMS: PaletteItem[] = capabilityEntries.flatMap((capability) => 
 })
 
 const COMMAND_ITEMS: PaletteItem[] = capabilityEntries.flatMap((capability) =>
-  capability.providers.flatMap((provider) => [
-    {
-      id: `cmd-scaffold-${capability.manifest.id}-${provider.id}`,
-      label: installCommand(capability.manifest.id, provider.id),
-      hint: `Scaffold · ${provider.name}`,
-      group: 'Commands',
-      command: installCommand(capability.manifest.id, provider.id),
-    },
-    {
-      id: `cmd-library-${capability.manifest.id}-${provider.id}`,
-      label: libraryInstallCommand(capability.manifest.id, provider.id),
-      hint: `Library · ${provider.name}`,
-      group: 'Commands',
-      command: libraryInstallCommand(capability.manifest.id, provider.id),
-    },
-  ]),
+  capability.providers.flatMap((provider): PaletteItem[] => {
+    const items: PaletteItem[] = [
+      {
+        id: `cmd-packages-${capability.manifest.id}-${provider.id}`,
+        label: libraryInstallCommand(capability.manifest.id, provider.id),
+        hint: `Packages · ${provider.name}`,
+        group: 'Commands',
+        command: libraryInstallCommand(capability.manifest.id, provider.id),
+      },
+      {
+        id: `cmd-backkit-${capability.manifest.id}-${provider.id}`,
+        label: installCommand(capability.manifest.id, provider.id),
+        hint:
+          capability.manifest.id === 'email'
+            ? `Optional Backkit glue (in-process) · ${provider.name}`
+            : `Legacy source-copy scaffold · ${provider.name}`,
+        group: 'Commands',
+        command: installCommand(capability.manifest.id, provider.id),
+      },
+    ]
+    if (capability.manifest.id === 'email') {
+      items.push({
+        id: `cmd-backkit-http-${capability.manifest.id}-${provider.id}`,
+        label: `npx @plughub_/backkit add email --provider ${provider.id} --http`,
+        hint: `Optional app-owned HTTP glue · ${provider.name}`,
+        group: 'Commands',
+        command: `npx @plughub_/backkit add email --provider ${provider.id} --http`,
+      })
+    }
+    return items
+  }),
 )
 
 const ALL_ITEMS = [...PAGES, ...DOC_ITEMS, ...SECTION_ITEMS, ...REGISTRY_ITEMS, ...COMMAND_ITEMS]

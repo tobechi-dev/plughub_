@@ -2,32 +2,35 @@ import { ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
 import { cn } from '../lib/cn'
 import {
+  backkitRunsAs,
   capabilityCount,
   capabilityEntries,
+  hasHttpIntegration,
+  httpIntegrationFor,
   installCommand,
   libraryFactoryName,
   libraryInstallCommand,
   providerCount,
   providerMode,
-  scaffoldRunsAs,
 } from '../lib/registry'
 import type { CapabilityEntry, RegistryProvider } from '../lib/registry-types'
 import { Link } from '../lib/router'
 import { CopyCommand } from './CopyCommand'
 import { StatusBadge } from './StatusBadge'
 
-type Mode = 'scaffold' | 'library'
+type Mode = 'packages' | 'backkit'
 
 const MODES: { id: Mode; label: string; description: string }[] = [
   {
-    id: 'scaffold',
-    label: 'Scaffold',
-    description: 'Copy editable TypeScript into ./backend/<capability>/.',
+    id: 'packages',
+    label: 'Packages',
+    description: 'Install the canonical runtime and provider packages and import them in-process.',
   },
   {
-    id: 'library',
-    label: 'Library',
-    description: 'Install the provider package and import it in-process.',
+    id: 'backkit',
+    label: 'Backkit glue',
+    description:
+      'Optional project glue. Email defaults to in-process; --http opts into an app-owned server. Storage keeps its legacy source-copy scaffold.',
   },
 ]
 
@@ -37,7 +40,7 @@ export function commandFor(
   provider: RegistryProvider | undefined,
 ): string | undefined {
   if (!provider) return undefined
-  if (mode === 'scaffold') {
+  if (mode === 'backkit') {
     return installCommand(
       capability.manifest.id,
       capability.providers.length > 1 ? provider.id : undefined,
@@ -47,7 +50,7 @@ export function commandFor(
 }
 
 export function RegistryConsole() {
-  const [mode, setMode] = useState<Mode>('scaffold')
+  const [mode, setMode] = useState<Mode>('packages')
   const [selectedProviders, setSelectedProviders] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       capabilityEntries.map((capability) => [
@@ -77,7 +80,7 @@ export function RegistryConsole() {
       <div className="border-b border-white/12 px-4 py-4 sm:px-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <fieldset
-            aria-label="Delivery mode"
+            aria-label="Install path"
             className="m-0 inline-flex w-full min-w-0 rounded-[4px] border border-white/20 bg-ink-2 p-1 sm:w-auto"
           >
             {MODES.map((option) => (
@@ -108,8 +111,16 @@ export function RegistryConsole() {
             providers.find((provider) => provider.id === selectedProviders[manifest.id]) ??
             providers[0]
           const command = commandFor(mode, capability, selected)
+          const httpCommand =
+            mode === 'backkit' && selected && hasHttpIntegration(manifest.id)
+              ? installCommand(manifest.id, selected.id, { http: true })
+              : undefined
           const envCount = Object.keys(selected?.config ?? {}).length
           const factory = libraryFactoryName(manifest.id)
+          const httpPackage = httpIntegrationFor(manifest.id)?.package.name
+          const providerPackage = selected?.packages?.provider.name
+          const canonicalPackage =
+            selected?.packages?.canonical?.name ?? manifest.packages?.canonical.name
 
           return (
             <div key={manifest.id} className="px-4 py-5 sm:px-5">
@@ -166,21 +177,31 @@ export function RegistryConsole() {
               </div>
 
               {command && (
-                <CopyCommand
-                  key={command}
-                  command={command}
-                  tone="dark"
-                  size="sm"
-                  className="mt-3.5"
-                />
+                <div className="mt-3.5 space-y-2">
+                  <CopyCommand
+                    key={command}
+                    command={command}
+                    tone="dark"
+                    size="sm"
+                    className="mt-0"
+                  />
+                  {httpCommand && (
+                    <div>
+                      <p className="mb-1 font-mono text-xs text-code-muted">
+                        Optional HTTP opt-in · app-owned server
+                      </p>
+                      <CopyCommand key={httpCommand} command={httpCommand} tone="dark" size="sm" />
+                    </div>
+                  )}
+                </div>
               )}
 
               {selected && (
                 <div className="mt-3 flex flex-col gap-1.5 text-xs text-code-muted sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                   <p>
-                    {mode === 'scaffold'
-                      ? `./backend/${manifest.id}/ · ${scaffoldRunsAs(manifest.id)}${selected.envExample ? ' · .env copied from .env.example' : ''}`
-                      : `Import ${factory ?? 'the service factory'} and loadConfig from @plughub_/provider-${manifest.id}-${selected.id}.`}
+                    {mode === 'backkit'
+                      ? `./backend/${manifest.id}/ · ${backkitRunsAs(manifest.id)}${selected.envExample ? (manifest.id === 'email' ? ' · .env generated (mode 0600)' : ' · .env copied from .env.example') : ''}`
+                      : `Import ${factory ?? 'the service factory'} and loadConfig from ${providerPackage ?? `@plughub_/provider-${manifest.id}-${selected.id}`}.${canonicalPackage ? ` Shared runtime: ${canonicalPackage}.` : ''}${httpPackage ? ` Optional HTTP: ${httpPackage}.` : ''}`}
                   </p>
                   <Link
                     to={`/registry#provider-${manifest.id}-${selected.id}`}
@@ -199,7 +220,7 @@ export function RegistryConsole() {
         <span>{capabilityCount} capabilities</span>
         <span>{providerCount} providers</span>
         <span>Apache-2.0</span>
-        <span>Contracts experimental</span>
+        <span>SEC-02 open for HTTP</span>
         <span className="sm:ml-auto">Read from registry/*.yaml at build</span>
       </div>
     </aside>
