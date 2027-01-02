@@ -22,23 +22,23 @@ Both MEDIUM findings from the release-readiness audit are correctly and narrowly
 
 ### Independent Verdicts
 
-| Area | Verdict | Basis |
-| --- | --- | --- |
-| Remediation correctness (F-01 + F-02) | **Pass** | Code inspection, focused unit/CLI tests, and independent runtime/CLI probes reproduced and verified both fixes. |
-| F-01 timeout lifecycle/HTTP contract | **Pass** | `504` wins for abort-reactive and uncooperative services; no unhandled rejections; slot retention preserved; client-abort `408`/reason distinct. See details below. |
-| F-02 metadata rollback/data preservation | **Pass** | Forced restore, fresh removal, backup retention, retries, error codes/hints, and `filesCopied` verified. Direct non-atomic root writes are an acceptable documented limitation. |
-| Regression-test quality | **Pass** | Tests reproduce the original defects and failure/race paths, check user-data preservation, retention, recovery, and unhandled rejections. Minor optional coverage gaps are listed below; they are not defects. |
-| Architecture/scope integrity | **Pass** | No canonical Email API or published Email package changes, no package version/manifest changes, no held changeset movement/activation, no unrelated architecture changes, no weakened security guardrails. |
-| Merge readiness | **Ready to merge** | F-01/F-02 remediation is merge-ready after normal maintainer review/commit. Do not include unrelated pre-existing untracked files. |
-| Release readiness | **Pass for the remediation gate only** | Remediation removes the two MEDIUM defects. This review **does not recommend activating the held 0.3.0 release**; activation remains a separate, deliberately held maintainer/release-process action. |
+| Area                                     | Verdict                                | Basis                                                                                                                                                                                                          |
+| ---------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Remediation correctness (F-01 + F-02)    | **Pass**                               | Code inspection, focused unit/CLI tests, and independent runtime/CLI probes reproduced and verified both fixes.                                                                                                |
+| F-01 timeout lifecycle/HTTP contract     | **Pass**                               | `504` wins for abort-reactive and uncooperative services; no unhandled rejections; slot retention preserved; client-abort `408`/reason distinct. See details below.                                            |
+| F-02 metadata rollback/data preservation | **Pass**                               | Forced restore, fresh removal, backup retention, retries, error codes/hints, and `filesCopied` verified. Direct non-atomic root writes are an acceptable documented limitation.                                |
+| Regression-test quality                  | **Pass**                               | Tests reproduce the original defects and failure/race paths, check user-data preservation, retention, recovery, and unhandled rejections. Minor optional coverage gaps are listed below; they are not defects. |
+| Architecture/scope integrity             | **Pass**                               | No canonical Email API or published Email package changes, no package version/manifest changes, no held changeset movement/activation, no unrelated architecture changes, no weakened security guardrails.     |
+| Merge readiness                          | **Ready to merge**                     | F-01/F-02 remediation is merge-ready after normal maintainer review/commit. Do not include unrelated pre-existing untracked files.                                                                             |
+| Release readiness                        | **Pass for the remediation gate only** | Remediation removes the two MEDIUM defects. This review **does not recommend activating the held 0.3.0 release**; activation remains a separate, deliberately held maintainer/release-process action.          |
 
 ## Findings
 
 **No actionable findings remain.**
 
-| ID | Severity | File:Line | Evidence | Recommendation |
-| --- | --- | --- | --- | --- |
-| — | None (0 Critical, 0 High, 0 Medium, 0 Low) | — | No defect was found in the F-01/F-02 implementation, tests, or documentation within the remediation scope. | None required. Residual risks and optional follow-ups are recorded below as accepted limitations, not defects. |
+| ID  | Severity                                   | File:Line | Evidence                                                                                                   | Recommendation                                                                                                 |
+| --- | ------------------------------------------ | --------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| —   | None (0 Critical, 0 High, 0 Medium, 0 Low) | —         | No defect was found in the F-01/F-02 implementation, tests, or documentation within the remediation scope. | None required. Residual risks and optional follow-ups are recorded below as accepted limitations, not defects. |
 
 The observations below are explicitly **non-actionable** for this remediation; they are either pre-existing behavior outside F-01/F-02 or optional future hardening:
 
@@ -130,17 +130,17 @@ To avoid relying solely on the remediation report or existing fixture output, I 
 
 ## Verification Performed
 
-| Check | Result |
-| --- | --- |
-| Read `docs/backkit-0.3.0-release-readiness-audit.md` and `docs/backkit-0.3.0-release-readiness-remediation.md` completely; inspected full `git diff origin/main` and changed source/tests/docs/scripts | Completed |
-| Focused Vitest run: `tests/scaffold.test.ts` + `tests/cli.test.ts` (26 tests) | 25 passed; 1 existing unrelated package-manager test failed once with status 143 during a load timeout; isolated rerun passed in 7.58 s; all new tests passed |
-| Independent F-01 probe: fresh HTTP app generated from current source via `buildEmailScaffoldPlan`, compiled against npm-installed fixture packages (`@plughub_/email@0.1.0`, `@plughub_/email-hono@0.1.0`, `@plughub_/provider-email-smtp@0.3.0`, `hono@5.0.8`) | Pass: abort-reactive `504` cases, signal/reason, slot retention/`503`, recovery, client-abort `408`/reason, pre-aborted `408`, zero unhandled rejections |
-| Independent F-02 probe: built CLI (`apps/cli/dist/index.js`, verified to contain the changed rollback/error logic) in disposable projects outside the repo | Pass: forced restore preserving root/user data/`.env`/mode/backup; fresh removal; legacy Storage S3 fresh rollback; retries; error codes/messages/hints; malformed metadata rejection before writes |
-| `pnpm --filter @plughub_/backkit exec tsc --noEmit` | Pass |
-| `node scripts/sync-release-metadata.mjs --check` | Pass (7 public packages and 3 provider manifests) |
-| `node scripts/check-canonical-email-boundaries.mjs` | Pass |
-| `git diff --check origin/main` | Clean |
-| Full workspace build/test/scaffold/package matrices and isolated 0.3.0 release simulation | Not re-run in this read-only review (would write build artifacts or require release simulation); CI/release process remains responsible for those matrices |
+| Check                                                                                                                                                                                                                                                           | Result                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read `docs/backkit-0.3.0-release-readiness-audit.md` and `docs/backkit-0.3.0-release-readiness-remediation.md` completely; inspected full `git diff origin/main` and changed source/tests/docs/scripts                                                          | Completed                                                                                                                                                                                           |
+| Focused Vitest run: `tests/scaffold.test.ts` + `tests/cli.test.ts` (26 tests)                                                                                                                                                                                   | 25 passed; 1 existing unrelated package-manager test failed once with status 143 during a load timeout; isolated rerun passed in 7.58 s; all new tests passed                                       |
+| Independent F-01 probe: fresh HTTP app generated from current source via `buildEmailScaffoldPlan`, compiled against npm-installed fixture packages (`@plughub_/email@0.1.0`, `@plughub_/email-hono@0.1.0`, `@plughub_/provider-email-smtp@0.3.0`, `hono@5.0.8`) | Pass: abort-reactive `504` cases, signal/reason, slot retention/`503`, recovery, client-abort `408`/reason, pre-aborted `408`, zero unhandled rejections                                            |
+| Independent F-02 probe: built CLI (`apps/cli/dist/index.js`, verified to contain the changed rollback/error logic) in disposable projects outside the repo                                                                                                      | Pass: forced restore preserving root/user data/`.env`/mode/backup; fresh removal; legacy Storage S3 fresh rollback; retries; error codes/messages/hints; malformed metadata rejection before writes |
+| `pnpm --filter @plughub_/backkit exec tsc --noEmit`                                                                                                                                                                                                             | Pass                                                                                                                                                                                                |
+| `node scripts/sync-release-metadata.mjs --check`                                                                                                                                                                                                                | Pass (7 public packages and 3 provider manifests)                                                                                                                                                   |
+| `node scripts/check-canonical-email-boundaries.mjs`                                                                                                                                                                                                             | Pass                                                                                                                                                                                                |
+| `git diff --check origin/main`                                                                                                                                                                                                                                  | Clean                                                                                                                                                                                               |
+| Full workspace build/test/scaffold/package matrices and isolated 0.3.0 release simulation                                                                                                                                                                       | Not re-run in this read-only review (would write build artifacts or require release simulation); CI/release process remains responsible for those matrices                                          |
 
 ## Scope and Architecture Verification
 
