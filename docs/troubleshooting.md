@@ -142,6 +142,7 @@ Backkit's explicit `--http` scaffold adds an app-owned `serve` bootstrap with lo
 - **How do I restore?** Remove the regenerated `backend/email` and copy/move the backup directory back to `backend/email`. Restore and verify before deleting any backup.
 - **Why is my `.env` missing after switching providers?** On provider switch, the old `.env` is saved as `.env.bak` (`0600`) and a fresh `.env` is generated for the new provider. Merge your values from `.env.bak` into `.env`, then remove `.env.bak`. On the same provider, `.env` is preserved.
 - **Backup failed:** the command exits with `BACKUP_FAILED` and no files are changed. Check disk space and permissions for the parent of `backend/<capability>`.
+- **Root metadata update failed:** if `backkit.json` cannot be updated after generation, `add` exits with `METADATA_WRITE_FAILED` and rolls back the target. For `--force`, the previous target contents are restored from the backup (which is retained); for a new target, the generated directory is removed. Check permissions or filesystem state for root `backkit.json` and re-run.
 
 ## Which provider package version am I using?
 

@@ -674,10 +674,20 @@ export function createApp(
     const timeout = new Promise<Response>((resolve) => {
       timer = setTimeout(() => {
         timedOut = true
+        const timeoutResponse = jsonError(
+          504,
+          'request_timeout',
+          'Request exceeded the configured timeout',
+        )
+        // Hono ignores a middleware response after next() once the downstream
+        // route has finalized the context. Claim the context before aborting
+        // provider work so an abort-reactive service cannot finalize a late
+        // 408/500/202 response ahead of the timeout outcome.
+        c.res = timeoutResponse
+        resolve(timeoutResponse)
         if (!controller.signal.aborted) {
           controller.abort(new Error('Request timed out'))
         }
-        resolve(jsonError(504, 'request_timeout', 'Request exceeded the configured timeout'))
       }, resolved.requestTimeoutMs)
     })
 

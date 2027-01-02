@@ -11,6 +11,7 @@ import { detectPackageManager, type PackageManager } from '../lib/pm.js'
 import { type CapabilitySummary, findRegistryRoot, loadCapabilities } from '../lib/registry.js'
 import {
   resolveScaffoldDependencies,
+  rollbackScaffold,
   ScaffoldError,
   type ScaffoldResult,
   scaffoldProvider,
@@ -140,11 +141,35 @@ async function runAdd(capabilityId: string, options: AddOptions): Promise<void> 
     throw error
   }
 
-  const rootUpdated = await updateProjectMetadata(
-    process.cwd(),
-    capability.manifest.id,
-    provider.id,
-  )
+  let rootUpdated: boolean
+  try {
+    rootUpdated = await updateProjectMetadata(process.cwd(), capability.manifest.id, provider.id)
+  } catch (error) {
+    const metadataMessage = error instanceof Error ? error.message : String(error)
+    const code = error instanceof CliError ? error.code : 'METADATA_WRITE_FAILED'
+    const hint =
+      error instanceof CliError && error.hint
+        ? error.hint
+        : 'Fix the root backkit.json permissions or filesystem and re-run the command.'
+    let rollbackNote: string
+    try {
+      await rollbackScaffold(result)
+      rollbackNote = result.backupDir
+        ? `Restored the previous target from ${result.backupDir}; the backup remains available.`
+        : `Removed the newly generated target at ${result.targetDir}.`
+    } catch (rollbackError) {
+      const rollbackMessage =
+        rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
+      rollbackNote = result.backupDir
+        ? `Rollback failed (${rollbackMessage}); the backup remains available at ${result.backupDir}.`
+        : `Rollback failed (${rollbackMessage}); the generated target may remain at ${result.targetDir}.`
+    }
+    throw new CliError(
+      code,
+      `Could not update root backkit.json: ${metadataMessage}. ${rollbackNote}`,
+      { hint },
+    )
+  }
   if (rootUpdated) result.filesCopied.push('backkit.json')
 
   if (options.json) {
