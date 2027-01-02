@@ -159,6 +159,20 @@ async function restoreBackup(backupDir: string, targetDir: string): Promise<void
   await cp(backupDir, targetDir, { recursive: true, preserveTimestamps: true })
 }
 
+/**
+ * Undo a completed scaffold when a later step fails. Restores the previous
+ * target contents from the backup when one exists, or removes the newly
+ * created target when there was no previous target. Any backup is preserved
+ * for manual recovery.
+ */
+export async function rollbackScaffold(result: ScaffoldResult): Promise<void> {
+  if (result.backupDir) {
+    await restoreBackup(result.backupDir, result.targetDir)
+    return
+  }
+  await rm(result.targetDir, { recursive: true, force: true })
+}
+
 export async function scaffoldProvider(options: ScaffoldOptions): Promise<ScaffoldResult> {
   const { capability, provider, targetDir, force = false } = options
   const mode = options.mode === undefined ? 'in-process' : options.mode

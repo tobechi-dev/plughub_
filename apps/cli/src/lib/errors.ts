@@ -12,6 +12,7 @@ export type CliErrorCode =
   | 'INVALID_PROJECT_METADATA'
   | 'INVALID_REGISTRY_METADATA'
   | 'BACKUP_FAILED'
+  | 'METADATA_WRITE_FAILED'
   | 'INTERNAL_ERROR'
 
 export interface CliErrorOptions {

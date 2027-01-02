@@ -631,6 +631,7 @@ async function testHttpSmtp() {
   writeFileSync(
     join(targetDir, 'guardrails.mjs'),
     `import assert from 'node:assert/strict'
+import { EmailError } from '@plughub_/email'
 import { createApp } from './dist/app.js'
 
 const validInput = {
@@ -932,6 +933,127 @@ const afterLateRejection = await withDeadline(
 console.error = originalConsoleError
 assert.equal(afterLateRejection.status, 202)
 assert.equal(lateSendCalls, 2)
+
+const abortReactiveCases = [
+  {
+    label: 'EmailError aborted on abort',
+    arm: (signal) =>
+      new Promise((_, reject) => {
+        signal.addEventListener(
+          'abort',
+          () => reject(new EmailError('aborted', { code: 'aborted' })),
+          { once: true },
+        )
+      }),
+  },
+  {
+    label: 'generic rejection on abort',
+    arm: (signal) =>
+      new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('aborted by signal')), {
+          once: true,
+        })
+      }),
+  },
+  {
+    label: 'resolution on abort',
+    arm: (signal) =>
+      new Promise((resolve) => {
+        signal.addEventListener('abort', () => resolve(okResult('resolved-after-abort')), {
+          once: true,
+        })
+      }),
+  },
+]
+for (const [index, testCase] of abortReactiveCases.entries()) {
+  let sendCalls = 0
+  let observedSignal
+  const abortReactiveApp = createApp(
+    {
+      sendEmail: (_input, options) => {
+        sendCalls += 1
+        observedSignal = options?.signal
+        if (sendCalls === 1) return testCase.arm(observedSignal)
+        return Promise.resolve(okResult('after-abort-' + index))
+      },
+      getEmailStatus: async () => undefined,
+    },
+    {
+      maxBodyBytes: 4096,
+      requestTimeoutMs: 60,
+      maxConcurrentRequests: 1,
+    },
+  )
+  const timedOutRes = await withDeadline(
+    post(abortReactiveApp, validInput),
+    'timeout response for ' + testCase.label,
+  )
+  assert.equal(timedOutRes.status, 504, testCase.label + ' must return 504')
+  assert.deepEqual(await timedOutRes.json(), {
+    error: { code: 'request_timeout', message: 'Request exceeded the configured timeout' },
+  })
+  assert.ok(observedSignal, testCase.label + ' should receive an AbortSignal')
+  assert.equal(observedSignal.aborted, true)
+  assert.equal(observedSignal.reason?.message, 'Request timed out')
+  await delay(20)
+  const afterAbortReactiveTimeout = await withDeadline(
+    post(abortReactiveApp, validInput),
+    'request after ' + testCase.label,
+  )
+  assert.equal(afterAbortReactiveTimeout.status, 202)
+  assert.equal(sendCalls, 2)
+}
+
+let clientAbortCalls = 0
+let clientAbortSignal
+let markClientAbortStarted
+const clientAbortStarted = new Promise((resolve) => {
+  markClientAbortStarted = resolve
+})
+const clientAbortApp = createApp(
+  {
+    sendEmail: (_input, options) => {
+      clientAbortCalls += 1
+      clientAbortSignal = options?.signal
+      if (clientAbortCalls === 1) {
+        markClientAbortStarted()
+        return new Promise((_, reject) => {
+          clientAbortSignal.addEventListener(
+            'abort',
+            () => reject(new EmailError('aborted', { code: 'aborted' })),
+            { once: true },
+          )
+        })
+      }
+      return Promise.resolve(okResult('after-client-abort'))
+    },
+    getEmailStatus: async () => undefined,
+  },
+  {
+    maxBodyBytes: 4096,
+    requestTimeoutMs: 2000,
+    maxConcurrentRequests: 1,
+  },
+)
+const clientAbortController = new AbortController()
+const pendingClientAbort = post(clientAbortApp, validInput, {
+  signal: clientAbortController.signal,
+})
+await withDeadline(clientAbortStarted, 'client abort service start')
+clientAbortController.abort()
+const clientAbortedRes = await withDeadline(pendingClientAbort, 'client abort response')
+assert.equal(clientAbortedRes.status, 408)
+assert.equal((await clientAbortedRes.json()).error.code, 'aborted')
+assert.ok(clientAbortSignal)
+assert.equal(clientAbortSignal.aborted, true)
+assert.notEqual(clientAbortSignal.reason?.message, 'Request timed out')
+await delay(20)
+const afterClientAbort = await withDeadline(
+  post(clientAbortApp, validInput),
+  'request after client abort',
+)
+assert.equal(afterClientAbort.status, 202)
+assert.equal(clientAbortCalls, 2)
 
 let chunkedSendCalls = 0
 const chunkedConcurrentApp = createApp(
@@ -1291,6 +1413,117 @@ function testOverwriteAndProviderSwitch() {
   console.log('✓ safe overwrite/backup and provider-switch env preservation checks passed')
 }
 
+function testMetadataWriteFailureRollback() {
+  if (typeof process.getuid === 'function' && process.getuid() === 0) {
+    console.log('- metadata write failure rollback checks skipped as root')
+    return
+  }
+  const projectDir = join(workspace, 'metadata-rollback')
+  mkdirSync(projectDir, { recursive: true })
+  const createdAt = '2026-01-01T00:00:00.000Z'
+  const rootMetadataPath = join(projectDir, 'backkit.json')
+  const originalRoot = `${JSON.stringify(
+    {
+      version: '1.0.0',
+      installed: { email: 'resend' },
+      createdAt,
+      custom: 'keep',
+    },
+    null,
+    2,
+  )}\n`
+  writeFileSync(rootMetadataPath, originalRoot)
+  const targetDir = join(projectDir, 'backend', 'email')
+  runCli(['add', 'email', '--provider', 'resend', '--no-install', '--json'], { cwd: projectDir })
+  writeFileSync(join(targetDir, 'custom-user-file.txt'), 'keep on rollback\n')
+  const userEnv = 'RESEND_API_KEY=user-placeholder\n'
+  writeFileSync(join(targetDir, '.env'), userEnv)
+  chmodSync(join(targetDir, '.env'), 0o600)
+
+  chmodSync(rootMetadataPath, 0o444)
+  let failed
+  try {
+    failed = runCliExpectFailure(
+      ['add', 'email', '--provider', 'smtp', '--force', '--no-install', '--json'],
+      { cwd: projectDir },
+    )
+  } finally {
+    chmodSync(rootMetadataPath, 0o644)
+  }
+  const error = JSON.parse(failed.stderr).error
+  assert.equal(error.code, 'METADATA_WRITE_FAILED')
+  assert.match(error.message, /root backkit\.json/)
+  assert.match(error.message, /Restored the previous target/)
+  assert.equal(readFileSync(rootMetadataPath, 'utf8'), originalRoot)
+  assert.equal(readJson(join(targetDir, 'backkit.json')).provider, 'resend')
+  assert.equal(readFileSync(join(targetDir, '.env'), 'utf8'), userEnv)
+  assert.equal(readFileSync(join(targetDir, 'custom-user-file.txt'), 'utf8'), 'keep on rollback\n')
+  assert.equal(existsSync(join(targetDir, '.env.bak')), false)
+  const backups = readdirSync(join(projectDir, 'backend')).filter((entry) =>
+    entry.includes('.backup-'),
+  )
+  assert.equal(backups.length, 1)
+  assert.equal(
+    readFileSync(join(projectDir, 'backend', backups[0], 'custom-user-file.txt'), 'utf8'),
+    'keep on rollback\n',
+  )
+
+  const retried = JSON.parse(
+    runCli(['add', 'email', '--provider', 'smtp', '--force', '--no-install', '--json'], {
+      cwd: projectDir,
+    }).stdout,
+  )
+  assert.ok(retried.filesCopied.includes('backkit.json'))
+  assert.equal(readJson(join(targetDir, 'backkit.json')).provider, 'smtp')
+  assert.deepEqual(readJson(rootMetadataPath).installed, { email: 'smtp' })
+  assert.equal(readJson(rootMetadataPath).custom, 'keep')
+  assert.equal(readJson(rootMetadataPath).createdAt, createdAt)
+
+  const freshProject = join(workspace, 'metadata-rollback-fresh')
+  mkdirSync(freshProject, { recursive: true })
+  const freshRootPath = join(freshProject, 'backkit.json')
+  const freshRoot = `${JSON.stringify(
+    {
+      version: '1.0.0',
+      installed: { storage: 's3' },
+      createdAt,
+    },
+    null,
+    2,
+  )}\n`
+  writeFileSync(freshRootPath, freshRoot)
+  chmodSync(freshRootPath, 0o444)
+  let freshFailed
+  try {
+    freshFailed = runCliExpectFailure(
+      ['add', 'email', '--provider', 'resend', '--no-install', '--json'],
+      {
+        cwd: freshProject,
+      },
+    )
+  } finally {
+    chmodSync(freshRootPath, 0o644)
+  }
+  const freshError = JSON.parse(freshFailed.stderr).error
+  assert.equal(freshError.code, 'METADATA_WRITE_FAILED')
+  assert.match(freshError.message, /Removed the newly generated target/)
+  assert.equal(readFileSync(freshRootPath, 'utf8'), freshRoot)
+  assert.equal(existsSync(join(freshProject, 'backend', 'email')), false)
+  assert.deepEqual(
+    readdirSync(join(freshProject, 'backend')).filter((entry) => entry.includes('.backup-')),
+    [],
+  )
+
+  const freshRetried = runCli(['add', 'email', '--provider', 'resend', '--no-install', '--json'], {
+    cwd: freshProject,
+  })
+  assert.ok(JSON.parse(freshRetried.stdout).filesCopied.includes('backkit.json'))
+  assert.equal(existsSync(join(freshProject, 'backend', 'email', 'src', 'email.ts')), true)
+  assert.deepEqual(readJson(freshRootPath).installed, { storage: 's3', email: 'resend' })
+
+  console.log('✓ root metadata write failure rolls back existing and fresh targets')
+}
+
 function copyEmailRegistry(destination) {
   cpSync(join(repoRoot, 'registry', 'email'), join(destination, 'email'), { recursive: true })
   return join(destination, 'email')
@@ -1427,6 +1660,7 @@ async function main() {
     testInProcessResend()
     await testHttpSmtp()
     testOverwriteAndProviderSwitch()
+    testMetadataWriteFailureRollback()
     testMissingMetadataFailures()
     testStorageRegression()
     console.log('✓ scaffold checks complete')

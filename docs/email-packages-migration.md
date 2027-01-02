@@ -171,7 +171,7 @@ CLI output, generated README, `.env.example`, and startup logs warn that this sc
 
 - **Backup-first `--force`:** re-running `add email ... --force` requires/creates a sibling timestamped backup (for example `backend/email.backup-<timestamp>`) before modifying files. Backup failure aborts with `BACKUP_FAILED` and leaves files untouched. User files stay in the backup.
 - **`.env` handling:** same provider preserves `.env`; switching providers saves the previous `.env` to `.env.bak` with mode `0600` and creates a new `.env` (mode `0600`). Merge secrets/values manually and remove `.env.bak` when finished.
-- **Metadata:** `backkit.json` records generator version, capability/provider versions, package names and explicit ranges, mode (`in-process`/`http`), owned/generated file list, and timestamp. If registry package metadata is missing/invalid, generation fails with `INVALID_REGISTRY_METADATA`; there is no copy fallback.
+- **Metadata:** `backkit.json` records generator version, capability/provider versions, package names and explicit ranges, mode (`in-process`/`http`), owned/generated file list, and timestamp. If registry package metadata is missing/invalid, generation fails with `INVALID_REGISTRY_METADATA`; there is no copy fallback. If root project `backkit.json` cannot be updated after generation, `add` fails with `METADATA_WRITE_FAILED` and rolls back the target (restoring from backup or removing a newly generated target); the backup is retained.
 - **No legacy source copy:** the CLI registry bundle excludes Email provider `src` and has no `registry/email/shared`; generated Email projects contain only glue/config/tests.
 
 ## Legacy projects and `examples/basic-api/backend/email`

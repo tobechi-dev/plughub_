@@ -135,7 +135,7 @@ npx @plughub_/backkit add email --provider resend --json
 
 ### Project metadata
 
-`init` writes a project-level `backkit.json` with `version` (the metadata schema version), `installed`, and `createdAt`. When that file already exists, `add` updates its `installed` map for the capability and preserves the other fields, including `version` and `createdAt`. It lists root `backkit.json` in `filesCopied` when updated. If no root `backkit.json` exists, `add` writes only the generated project's `backkit.json`. A malformed root metadata file fails with `INVALID_PROJECT_METADATA` before generating.
+`init` writes a project-level `backkit.json` with `version` (the metadata schema version), `installed`, and `createdAt`. When that file already exists, `add` updates its `installed` map for the capability and preserves the other fields, including `version` and `createdAt`. It lists root `backkit.json` in `filesCopied` when updated. If no root `backkit.json` exists, `add` writes only the generated project's `backkit.json`. A malformed root metadata file fails with `INVALID_PROJECT_METADATA` before generating. If updating root metadata fails after generation, `add` rolls back the target—restoring previous contents from the backup on `--force` or removing a newly generated target—and fails with `METADATA_WRITE_FAILED` (or `INVALID_PROJECT_METADATA` if the root file changed concurrently). Backups remain available for manual recovery.
 
 Each generated project has its own `backkit.json`. For package-based Email glue it records:
 
@@ -163,7 +163,7 @@ With `--json`, successful output goes to stdout. On any error, including argumen
 }
 ```
 
-`hint` and `details` are optional. Error codes are `REGISTRY_NOT_FOUND`, `INVALID_REGISTRY`, `UNKNOWN_CAPABILITY`, `UNKNOWN_PROVIDER`, `MULTIPLE_PROVIDERS`, `NO_PROVIDERS`, `TARGET_EXISTS`, `SCAFFOLD_FAILED`, `NON_INTERACTIVE`, `INVALID_ARGUMENT`, `INVALID_PROJECT_METADATA`, `INVALID_REGISTRY_METADATA`, `BACKUP_FAILED`, and `INTERNAL_ERROR`.
+`hint` and `details` are optional. Error codes are `REGISTRY_NOT_FOUND`, `INVALID_REGISTRY`, `UNKNOWN_CAPABILITY`, `UNKNOWN_PROVIDER`, `MULTIPLE_PROVIDERS`, `NO_PROVIDERS`, `TARGET_EXISTS`, `SCAFFOLD_FAILED`, `NON_INTERACTIVE`, `INVALID_ARGUMENT`, `INVALID_PROJECT_METADATA`, `INVALID_REGISTRY_METADATA`, `BACKUP_FAILED`, `METADATA_WRITE_FAILED`, and `INTERNAL_ERROR`.
 
 Without `--json`, errors are printed as `error: <message>` on stderr with an optional hint.
 

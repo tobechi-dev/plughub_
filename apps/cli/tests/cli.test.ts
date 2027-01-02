@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -262,6 +262,143 @@ describe('backkit CLI', () => {
       }
       expect(rootConfig.installed).toEqual({ email: 'smtp' })
       expect(rootConfig.createdAt).toBe('2026-01-01T00:00:00.000Z')
+    },
+    TEST_TIMEOUT,
+  )
+
+  const canSimulateReadOnlyFile = typeof process.getuid !== 'function' || process.getuid() !== 0
+
+  it.skipIf(!canSimulateReadOnlyFile)(
+    'rolls back a forced target update when root metadata cannot be written',
+    async () => {
+      const rootConfigPath = join(tmp, 'backkit.json')
+      const originalRoot = `${JSON.stringify(
+        {
+          version: '1.0.0',
+          installed: { email: 'resend' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+          custom: 'keep',
+        },
+        null,
+        2,
+      )}\n`
+      await writeFile(rootConfigPath, originalRoot)
+
+      expect(
+        runCli(['add', 'email', '--provider', 'resend', '--no-install', '--json']).status,
+      ).toBe(0)
+      const targetDir = join(tmp, 'backend', 'email')
+      const userFile = join(targetDir, 'custom-user-file.txt')
+      const userEnv = 'RESEND_API_KEY=user-configured-key\n'
+      await writeFile(userFile, 'keep this user file\n')
+      await writeFile(join(targetDir, '.env'), userEnv)
+
+      await chmod(rootConfigPath, 0o444)
+      let failed: ReturnType<typeof runCli>
+      try {
+        failed = runCli(['add', 'email', '--provider', 'smtp', '--force', '--no-install', '--json'])
+      } finally {
+        await chmod(rootConfigPath, 0o644)
+      }
+
+      expect(failed.status).toBe(1)
+      expect(failed.stdout).toBe('')
+      const error = JSON.parse(failed.stderr) as {
+        error: { code: string; message: string; hint?: string }
+      }
+      expect(error.error.code).toBe('METADATA_WRITE_FAILED')
+      expect(error.error.message).toContain('root backkit.json')
+      expect(error.error.hint).toContain('re-run')
+
+      expect(await readFile(rootConfigPath, 'utf8')).toBe(originalRoot)
+      const targetMeta = JSON.parse(await readFile(join(targetDir, 'backkit.json'), 'utf8')) as {
+        provider: string
+      }
+      expect(targetMeta.provider).toBe('resend')
+      expect(await readFile(join(targetDir, '.env'), 'utf8')).toBe(userEnv)
+      expect(await readFile(userFile, 'utf8')).toBe('keep this user file\n')
+      await expect(readFile(join(targetDir, '.env.bak'), 'utf8')).rejects.toThrow()
+
+      const backups = (await readdir(join(tmp, 'backend'))).filter((entry) =>
+        entry.startsWith('email.backup-'),
+      )
+      expect(backups).toHaveLength(1)
+      expect(await readFile(join(tmp, 'backend', backups[0], 'custom-user-file.txt'), 'utf8')).toBe(
+        'keep this user file\n',
+      )
+
+      const retried = runCli([
+        'add',
+        'email',
+        '--provider',
+        'smtp',
+        '--force',
+        '--no-install',
+        '--json',
+      ])
+      expect(retried.status).toBe(0)
+      expect(
+        (
+          JSON.parse(await readFile(rootConfigPath, 'utf8')) as {
+            installed: Record<string, string>
+          }
+        ).installed,
+      ).toEqual({ email: 'smtp' })
+      expect(
+        (
+          JSON.parse(await readFile(join(targetDir, 'backkit.json'), 'utf8')) as {
+            provider: string
+          }
+        ).provider,
+      ).toBe('smtp')
+    },
+    TEST_TIMEOUT,
+  )
+
+  it.skipIf(!canSimulateReadOnlyFile)(
+    'removes a newly generated target when root metadata cannot be written',
+    async () => {
+      const rootConfigPath = join(tmp, 'backkit.json')
+      const originalRoot = `${JSON.stringify(
+        {
+          version: '1.0.0',
+          installed: { storage: 's3' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+        null,
+        2,
+      )}\n`
+      await writeFile(rootConfigPath, originalRoot)
+
+      await chmod(rootConfigPath, 0o444)
+      let failed: ReturnType<typeof runCli>
+      try {
+        failed = runCli(['add', 'email', '--provider', 'resend', '--no-install', '--json'])
+      } finally {
+        await chmod(rootConfigPath, 0o644)
+      }
+
+      expect(failed.status).toBe(1)
+      expect(failed.stdout).toBe('')
+      const error = JSON.parse(failed.stderr) as { error: { code: string; message: string } }
+      expect(error.error.code).toBe('METADATA_WRITE_FAILED')
+      expect(error.error.message).toContain('Removed the newly generated target')
+      expect(await readFile(rootConfigPath, 'utf8')).toBe(originalRoot)
+      expect(existsSync(join(tmp, 'backend', 'email'))).toBe(false)
+      expect(
+        (await readdir(join(tmp, 'backend'))).filter((entry) => entry.includes('.backup-')),
+      ).toEqual([])
+
+      const retried = runCli(['add', 'email', '--provider', 'resend', '--no-install', '--json'])
+      expect(retried.status).toBe(0)
+      expect(
+        (
+          JSON.parse(await readFile(rootConfigPath, 'utf8')) as {
+            installed: Record<string, string>
+          }
+        ).installed,
+      ).toEqual({ storage: 's3', email: 'resend' })
+      expect(existsSync(join(tmp, 'backend', 'email', 'src', 'email.ts'))).toBe(true)
     },
     TEST_TIMEOUT,
   )

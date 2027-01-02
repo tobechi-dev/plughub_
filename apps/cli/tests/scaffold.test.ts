@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import type { CapabilityManifest, ProviderManifest } from '@plughub_/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildEmailScaffoldPlan, EmailMetadataError } from '../src/lib/emailIntegration.js'
-import { scaffoldProvider } from '../src/lib/scaffold.js'
+import { rollbackScaffold, scaffoldProvider } from '../src/lib/scaffold.js'
 
 let tmp: string
 let targetDir: string
@@ -530,6 +530,52 @@ describe('scaffoldProvider email package generation', () => {
     expect(await readFile(join(targetDir, '.env'), 'utf8')).toBe('RESEND_API_KEY=keep\n')
     const entries = await readdir(tmp)
     expect(entries.filter((entry) => entry.includes('.backup-'))).toEqual([])
+  })
+
+  it('rolls back a forced scaffold to its backup while preserving user data and the backup', async () => {
+    await scaffoldProvider({ targetDir, capability: emailCapability, provider: resendProvider })
+    await writeFile(join(targetDir, 'custom-user-file.txt'), 'keep on rollback\n')
+    await writeFile(join(targetDir, '.env'), 'RESEND_API_KEY=user-key\n')
+
+    const result = await scaffoldProvider({
+      targetDir,
+      capability: emailCapability,
+      provider: smtpProvider,
+      force: true,
+    })
+    expect(result.backupDir).toBeDefined()
+    expect(await readFile(join(targetDir, 'backkit.json'), 'utf8')).toContain('"provider": "smtp"')
+    expect(await readFile(join(targetDir, '.env.bak'), 'utf8')).toBe('RESEND_API_KEY=user-key\n')
+
+    await rollbackScaffold(result)
+
+    expect(await readFile(join(targetDir, 'backkit.json'), 'utf8')).toContain(
+      '"provider": "resend"',
+    )
+    expect(await readFile(join(targetDir, 'custom-user-file.txt'), 'utf8')).toBe(
+      'keep on rollback\n',
+    )
+    expect(await readFile(join(targetDir, '.env'), 'utf8')).toBe('RESEND_API_KEY=user-key\n')
+    await expect(readFile(join(targetDir, '.env.bak'), 'utf8')).rejects.toThrow()
+    expect(await readFile(join(result.backupDir as string, 'custom-user-file.txt'), 'utf8')).toBe(
+      'keep on rollback\n',
+    )
+  })
+
+  it('rolls back a fresh scaffold by removing the generated target', async () => {
+    const result = await scaffoldProvider({
+      targetDir,
+      capability: emailCapability,
+      provider: resendProvider,
+    })
+    expect(result.backupDir).toBeUndefined()
+    await expect(readFile(join(targetDir, 'src', 'email.ts'), 'utf8')).resolves.toContain(
+      'createEmailServiceFromEnv',
+    )
+
+    await rollbackScaffold(result)
+
+    await expect(stat(targetDir)).rejects.toThrow()
   })
 })
 
